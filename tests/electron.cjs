@@ -1,0 +1,283 @@
+// Run against a built, unmodified FduNav-Desktop. Only the OS file picker
+// for installing the package is stubbed. No account or external data needed.
+const assert = require('node:assert/strict')
+const {mkdtempSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync} = require('node:fs')
+const {join, resolve} = require('node:path')
+const {tmpdir} = require('node:os')
+const {execFileSync} = require('node:child_process')
+const {_electron} = require('playwright')
+const host = resolve(__dirname, '../../FduNav-Desktop')
+const profile = mkdtempSync(join(tmpdir(), 'fdunav-wallpaper-'))
+const artifacts = resolve(__dirname, '../artifacts')
+mkdirSync(artifacts, {recursive: true})
+const photo = join(profile, '晨曦.png')
+const clip = join(profile, '流光.webm')
+const mp4 = join(profile, '日落.mp4')
+const broken = join(profile, 'broken.png')
+const gradient = 'gradients=size=640x360:r=24:d=2:n=4:speed=.1:type=spiral:c0=0x254881:c1=0x9ddfd0:c2=0x789be5:c3=0x4133a3:seed=1'
+function generate(input, ...args) {
+    execFileSync('ffmpeg', ['-loglevel','error','-f','lavfi','-i',input,'-threads','2',...args])
+}
+if (!process.argv.includes('--layout') && !process.argv.includes('--views')) {
+    generate('gradients=s=900x600:d=1:n=3:c0=0xffb561:c1=0xe87462:c2=0x74146a:seed=16', '-frames:v', '1', photo)
+    generate(gradient, '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', clip)
+    generate('testsrc2=s=1280x720:r=30:d=3,noise=alls=20:allf=t+u', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', mp4)
+    writeFileSync(broken, Buffer.from([137,80,78,71,13,10,26,10,1,2,3]))
+}
+
+let app, page, frame
+const errors = []
+const button = (where, name) => where.getByRole('button', {name, exact: true})
+const click = name => button(frame, name).click()
+// Resize the actual desktop window. Emulating a wider viewport in a smaller
+// Electron window can crop the controls on screen even when screenshots pass.
+async function resize(width, height) {
+    const target = await app.browserWindow(page)
+    try {
+        const [w, h] = await target.evaluate((win, size) => {
+            win.setContentSize(...size)
+            win.center()
+            return win.getContentSize()
+        }, [width, height])
+        await page.waitForFunction(([w, h]) =>
+            Math.abs(innerWidth - w) <= 2 && Math.abs(innerHeight - h) <= 2, [w, h])
+    } finally {
+        await target.dispose()
+    }
+}
+const shot = async name => {
+    await page.waitForTimeout(520)
+    // The headless Linux compositor may skip the first frame on a second
+    // window. Request a repaint while capture is pending and retry once.
+    const target = await app.browserWindow(page)
+    const invalidate = () => target.evaluate(window => window.webContents.invalidate()).catch(() => undefined)
+    const timer = setInterval(invalidate, 300)
+    const path = join(artifacts, name + '.png')
+    try {
+        await page.screenshot({timeout: 4000, path}).catch(async error => {
+            if (error.name !== 'TimeoutError') throw error
+            await invalidate()
+            await page.screenshot({timeout: 9000, path})
+        })
+    } finally {
+        clearInterval(timer)
+        await target.dispose()
+    }
+}
+async function launch() {
+    app = await _electron.launch({
+        executablePath: require(join(host, 'node_modules/electron')), cwd: host,
+        args: [...(process.platform === 'linux' ? ['--ozone-platform=headless', '--disable-gpu'] : []),
+            ...(process.env.WALLPAPER_TEST_SCALE ? ['--force-device-scale-factor='+process.env.WALLPAPER_TEST_SCALE] : []), '.'],
+        env: {...process.env, FDUNAV_USER_DATA_DIR: profile, XDG_CONFIG_HOME: join(profile, 'cfg'), XDG_CACHE_HOME: join(profile, 'cache')}
+    })
+    page = await app.firstWindow()
+    await resize(1000, 700)
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', error => { errors.push(error.message); console.error('renderer', error) })
+    page.on('console', msg => {if (msg.type() === 'error') console.warn('console', msg.text().slice(0, 300))})
+}
+async function install() {
+    await app.evaluate(({dialog}, archive) => {
+        dialog.showOpenDialog = async () => ({canceled: false, filePaths: [archive]})
+    }, resolve(__dirname, '../package.zip'))
+    await page.getByRole('tab', {name: '插件', exact: true}).click()
+    await button(page, '安装插件').click()
+    await page.getByRole('menuitem', {name: '从压缩包安装'}).click()
+    const docs = page.getByRole('dialog').filter({hasText: '映景壁纸 · 文档'})
+    await docs.waitFor()
+    const id = 'local.fdunav.wallpaper'
+    const saved = await page.evaluate(id => window.plugins.readme(id), id)
+    assert.equal(saved.data?.markdown, readFileSync(join(__dirname, '../README.md'), 'utf8'))
+    assert.match(await docs.innerText(), /使用整窗界面/)
+    assert.match(await docs.innerText(), /恢复默认界面/)
+    await button(docs, '关闭文档').click()
+    console.log('PASS packaged README saved and displayed')
+    await button(page, '启用').click()
+    await button(page.getByRole('dialog', {name: '启用插件'}), '启用').click()
+    await button(page, '使用整窗界面').click()
+}
+async function connect() {
+    frame = page.frameLocator('.plugin-host-app iframe')
+    await button(frame.locator('.app-rail'), '壁纸').waitFor()
+    assert.equal(await frame.locator('.window-titlebar').getByRole('button', {name:'壁纸'}).count(), 0)
+    await frame.locator('#account-username').waitFor()
+    assert.equal(await frame.locator('html').evaluate(() => location.protocol), 'fdunav-plugin:')
+}
+async function openFixture() {
+    const opened = app.waitForEvent('window')
+    const layout = process.argv.includes('--layout')
+    // Electron's offscreen surface always reports 1x on Windows. Use a
+    // native, hidden BrowserWindow for high-density layout measurements.
+    const offscreen = layout && Number(process.env.WALLPAPER_TEST_SCALE || 1) === 1
+    await app.evaluate(({BrowserWindow}, {path,offscreen,layout}) => {
+        const fixture = new BrowserWindow({frame:false, width:1000, height:700, show:!layout,
+            webPreferences: {offscreen, backgroundThrottling:!layout, sandbox:true, nodeIntegration:false, contextIsolation:true}})
+        void fixture.loadFile(path)
+    }, {path:join(__dirname, 'fixture.html'),offscreen,layout})
+    page = await opened
+    if (!layout) await page.bringToFront()
+    page.setDefaultTimeout(22000)
+    page.on('pageerror', error => { errors.push(error.message); console.error(error) })
+    frame = page.frameLocator('.plugin-host-app iframe')
+    await frame.locator('.dashboard-page').waitFor()
+}
+async function checkPages() {
+    await openFixture()
+    await click('聊天')
+    await frame.locator('.chat-welcome').waitFor()
+    assert.equal(await frame.locator('.chat-workspace').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)')
+    await click('壁纸')
+    await click('使用 星河')
+    await click('显示设置')
+    await click('重置画面')
+    await frame.getByRole('slider', {name:'面板不透明度'}).press('PageDown')
+    await shot('settings-dark')
+    await click('关闭面板')
+    await shot('chat-dark')
+    const text = frame.getByRole('textbox', {name:'聊天消息'})
+    await text.fill('测试输入')
+    await text.press('Enter')
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.sent), ['测试输入'])
+    await click('日历')
+    await frame.locator('.calendar-time-scroll').waitFor()
+    await shot('calendar-dark')
+    await click('待办')
+    await frame.locator('.todos-page').waitFor()
+    console.log('PASS simulated campus account, dark theme, chat, Enter submit, calendar and to-do views')
+}
+
+async function run() {
+    await launch()
+    await install()
+    await connect()
+    if (process.argv.includes('--layout')) {
+        await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].hide())
+        await openFixture()
+        await require('./layout.cjs')({app, page, frame, resize, click, shot})
+        assert.deepEqual(errors, [])
+        return
+    }
+    if (process.argv.includes('--views')) {
+        await checkPages()
+        assert.deepEqual(errors, [])
+        return
+    }
+    await frame.locator('.wp-background img[data-id="lake"]').waitFor()
+    console.log('PASS archive, consent, full-window SDK handshake, stock sign-in and bundled wallpaper')
+    await shot('home')
+    await click('壁纸')
+    await shot('gallery')
+    await click('使用 星河')
+    await frame.locator('.wp-background img[data-id="night"]').waitFor()
+    const chooserPromise = page.waitForEvent('filechooser')
+    await click('导入图片或视频 可多选，也可将文件拖到这里')
+    const chooser = await chooserPromise
+    assert.ok(chooser.isMultiple())
+    await chooser.setFiles([photo, clip, broken])
+    await button(frame, '使用 流光.webm').waitFor()
+    await frame.locator('.wp-problem').filter({hasText:'broken.png'}).waitFor()
+    await click('关闭提示')
+    assert.equal(await button(frame, '使用 晨曦.png').getAttribute('aria-pressed'), 'true')
+    await frame.locator('.wp-background img[src^="blob:"]').waitFor()
+    console.log('PASS PNG, WebM, broken image rejection, partial batch')
+    await click('使用 流光.webm')
+    const video = frame.locator('.wp-background video')
+    await video.waitFor()
+    await shot('video')
+    await resize(360, 420)
+    await shot('compact')
+    assert.ok(await video.evaluate(v => v.videoWidth === 640 && v.loop && v.muted && !v.paused && v.currentTime > 0))
+    await click('暂停视频')
+    assert.ok(await video.evaluate(v => v.paused))
+    await click('播放视频')
+    await resize(1000, 700)
+    await click('显示设置')
+    await click('完整')
+    await frame.locator('#wp-speed').selectOption('1.5')
+    await frame.getByRole('slider', {name:'背景模糊'}).press('ArrowRight')
+    await shot('adjust')
+    assert.deepEqual(await video.evaluate(v => [getComputedStyle(v).objectFit, getComputedStyle(v).filter, v.playbackRate]), ['contain', 'blur(1px)', 1.5])
+    console.log('PASS playback, pause, speed, fit, blur')
+    await click('关闭面板')
+    await app.close()
+    renameSync(photo, photo + '.old')
+    renameSync(clip, clip + '.old')
+    execFileSync(require(join(host, 'node_modules/electron')), [
+        ...(process.platform === 'linux' ? ['--no-sandbox','--ozone-platform=headless', '--disable-gpu'] : []),
+        join(__dirname, 'visibility.cjs')
+    ], {timeout:60000, env:{...process.env,FDUNAV_USER_DATA_DIR:profile, XDG_CONFIG_HOME:join(profile, 'cfg'),
+        XDG_CACHE_HOME:join(profile, 'cache')}, stdio:['ignore','inherit','pipe']})
+    await launch()
+    await connect()
+    const restored = frame.locator('.wp-background video')
+    await restored.waitFor()
+    await page.waitForTimeout(450)
+    assert.ok(await restored.evaluate(v => v.currentTime > 0 && !v.paused && v.playbackRate === 1.5 && getComputedStyle(v).objectFit === 'contain'))
+    console.log('PASS restart after removal of original files')
+    await click('壁纸')
+    await click('使用 晨曦.png')
+    await frame.locator('.wp-background img[src^="blob:"]').waitFor()
+    await frame.locator('.wp-background video').waitFor({state: 'detached'})
+    assert.ok(statSync(mp4).size > 5 * 1024 * 1024)
+    await frame.locator('input[type=file]').setInputFiles(mp4)
+    await frame.locator('.wp-problem, .wp-background video').first().waitFor()
+    if (await frame.locator('.wp-problem').count()) {
+        console.log('MP4 rejected by runtime:', await frame.locator('.wp-problem').textContent())
+        await click('关闭提示')
+    } else {
+        await page.waitForTimeout(420)
+        assert.ok(await frame.locator('.wp-background video').evaluate(v => !v.paused && v.currentTime > 0))
+        console.log('PASS MP4 / H.264, bytes:', statSync(mp4).size)
+    }
+    await frame.getByRole('switch', {name:'开启壁纸'}).click()
+    await frame.locator('.wp-background').waitFor({state:'hidden'})
+    assert.equal(await frame.locator('.wp-background > *').count(), 0)
+    await frame.getByRole('switch', {name:'开启壁纸'}).click()
+    await click('放大预览')
+    await frame.locator('.wp-editor[data-full=true]').waitFor()
+    await page.keyboard.press('Escape')
+    await frame.locator('.wp-editor[data-full=false]').waitFor()
+    await frame.locator('.wp-upload').evaluate((zone, data) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], '拖放.png', {type:'image/png'}))
+        for (const type of ['dragover','drop']) {
+            zone.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:transfer}))
+        }
+    }, readFileSync(photo + '.old').toString('base64'))
+    await button(frame, '使用 拖放.png').waitFor()
+    console.log('PASS drag-and-drop import')
+    await click('移除 晨曦.png')
+    await click('确认移除')
+    await button(frame, '使用 晨曦.png').waitFor({state:'detached'})
+    await frame.locator('.wp-heading button').first().click()
+    await click('确认移除')
+    await frame.locator('.wp-empty').waitFor()
+    await click('使用 青岚')
+    await frame.locator('#wp-interval').selectOption('30')
+    await frame.locator('#wp-interval').press('Escape')
+    await frame.locator('.wp-editor').waitFor({state:'detached'})
+    await frame.locator('.wp-background img[data-id="dusk"]').waitFor({timeout: 41000})
+    console.log('PASS real-time 30 second rotation')
+    await click('壁纸')
+    await frame.locator('#wp-interval').selectOption('0')
+    await click('关闭面板')
+    await frame.getByRole('tab', {name:'插件'}).click()
+    await click('打开 FduNav 插件管理')
+    await button(page, '恢复默认界面').click()
+    await page.locator('.plugin-host-app').waitFor({state: 'detached'})
+    assert.equal(await page.evaluate(async () => (await window.plugins.get()).data.application), null)
+    console.log('PASS off/on, preview, delete, clear, plugin manager, restore default UI')
+    await checkPages()
+    assert.deepEqual(errors, [])
+}
+run().catch(async error => {
+    console.error(error)
+    if (page && !page.isClosed()) {
+        console.error((await page.locator('body').innerText()).slice(0, 500))
+        if (page.frames()[1]) console.error((await page.frames()[1].locator('body').innerText()).slice(0, 850))
+        await shot('failure')
+    }
+    process.exitCode = 1
+}).finally(async () => { if (app) await app.close() })

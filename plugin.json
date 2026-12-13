@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "local.fdunav.wallpaper",
+  "name": "映景壁纸",
+  "version": "1.0.1",
+  "description": "用本地图片或静音循环视频装饰 FduNav，支持轮换、取景和透明度调节。启用并选择「使用整窗界面」后，点击侧边栏的壁纸图标。",
+  "permissions": [
+    "accounts", "appInfo", "calendar", "campusCard", "chat", "dailyReport",
+    "generalSettings", "library", "llm", "mail", "memory", "messagePreferences",
+    "notices", "notificationSettings", "research", "sources", "timetable", "todos", "weather"
+  ],
+  "views": { "app": "index.html" }
+}

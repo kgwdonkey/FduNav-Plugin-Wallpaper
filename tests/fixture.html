@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>FduNav plugin UI fixture</title>
+<style>
+body {margin:0}
+iframe {display:block; border:0; height:100vh; width:100vw}
+</style>
+</head>
+<body>
+<div class="plugin-host-app"></div>
+<script>
+// Standalone sandbox for pages that require an account. All service results
+// stay inside this test page, with no preload, IPC or live campus data.
+const frame = document.createElement('iframe')
+frame.sandbox = 'allow-scripts allow-same-origin'
+const pluginId = 'local.fdunav.wallpaper'
+const origin = 'fdunav-plugin://' + pluginId
+const pages = ['选课助手', '推荐', '课程评价'].map((title, i) => ({
+    pluginId: 'demo.apps', pluginName:'演示', title, route: 'plugin.demo.apps/extra' + i, icon:'puzzle'
+}))
+const today = new Date().toLocaleDateString('sv-SE')
+const sources = ['教务处', '图书馆', '国际合作与交流处'].map((name, i) =>
+    ({id: 'dept' + i, name, url:'https://example.invalid/' + i, enabled:true}))
+const mail = {id:'demo', label:'演示邮箱', address:'demo@example.invalid', username:'demo', host:'example.invalid',
+    enabled:true, configured:true, port:993, security:'tls', smtp:null, lastVerifiedAt:null}
+const message = {id:'1', accountId:mail.id, accountAddress:mail.address, folder:'INBOX', from:'校图书馆',
+    subject:'期末自习空间开放时间安排', receivedAt:new Date().toISOString(), read:false, starred:false, hasAttachments:false}
+const chat = {
+    username:'demo', sessionId:'demo', sessions:[], turns:[], busy:false, status:'', sources:[],
+    research:{webReady:false,campus:{status:'missing',loggedIn:false,email:null}}
+}
+const answers = {
+    'accounts.getTheme': 'dark',
+    'accounts.getState': {status:'signed-in', username:'demo'},
+    'messagePreferences.get': {
+        identity:'student', gender:'other', campus:'邯郸校区', department:'外国语言文学学院',
+        major:'英语', grade:2025, educationLevel:'undergraduate'
+    },
+    'generalSettings.get': {closeAction:'tray', launchAtLogin:false, launchAtLoginAvailable:true,
+        sidebar:['dashboard','daily','notices','chat','mail','calendar','todos', ...pages.map(p => p.route)]
+        .map(id=>({id,enabled:true}))},
+    'notificationSettings.get': {calendarDefaultReminder:10,todoDefaultReminder:10,refreshInterval:30,reminderMode:'related',autoSummary:false},
+    'appInfo.get': {version:'1.0.0', repository:'https://github.com/CPJiNan/FduNav-Desktop'},
+    'weather.forecast': {updatedAt:new Date().toISOString(), campuses:[{id:'handan',name:'邯郸校区',
+        days:[{period:today,condition:'晴',low:4,high:12,humidity:'55%',windDirection:'北风',windLevel:'2级',description:'晴',warnings:[]}]}]},
+    'campusCard.balance': {balance:'36.80',updatedAt:new Date().toISOString()},
+    'library.crowding': {items:[{id:'lib',name:'文科馆',count:245}],updatedAt:new Date().toISOString()},
+    'llm.get': {enabled:false},
+    'research.get': chat.research,
+    'sources.list': sources,
+    'mail.accounts': [mail],
+    'mail.folders': {folders:[], errors:[]},
+    'mail.messages': {items:[message], errors:[], hasMore:false, nextCursor:null},
+    'mail.overview': {configured:true, items:[message], errors:[], updatedAt:new Date().toISOString()},
+    'mail.drafts': [],
+    'dailyReport.settings': {sources:['calendar', 'todos', 'notices', 'mail', 'weather', 'card', 'library']},
+    'dailyReport.view': {dates:[today], ignored:[], progress:'', report:{date:today, generated:new Date().toISOString(),
+        items:[], overview:'今天没有新的日程。', advice:[], statuses:[], aiError:''}},
+    'notices.unreadState': {username:'demo',unread:false},
+    'notices.summaryQueue': [],
+    'notices.list': {sources,items:sources.map((source, i) => ({
+        sourceId:source.id, sourceName:source.name, url:source.url, published:today, read:i>0,
+        title:['关于本学期期末教学安排的通知', '自习室开放时间调整', '学生交流项目说明会报名'][i]
+    })),updatedAt:null},
+    'calendar.list': [{id:'event1',title:'研讨课',startDate:today,endDate:today,startTime:'08:00',endTime:'09:30',
+        location:'教学楼',allDay:false,reminderMinutes:10,notes:''}],
+    'todos.list': [{id:'todo1',title:'整理本周课堂笔记',completed:false,source:'manual',date:today,notes:''}],
+    'timetable.cached': null,
+    'timetable.get': {startDate:'2026-09-01', courses:[], semesters:[]},
+    'calendar.syncExams': {added:0,updated:0,removed:0},
+    'chat.get': chat,
+    'chat.send': chat
+}
+window.sent = []
+frame.onload = () => {
+    const {port1, port2} = new MessageChannel()
+    port1.onmessage = ({data}) => {
+        if (data.type !== 'request') return
+        const [key, args] = data.args
+        let value
+        if (data.method === 'call') {
+            if (key === 'chat.send') window.sent.push(args[0])
+            value = Object.hasOwn(answers,key) ? {ok:true,data:answers[key]} : {ok:false,error:'未配置演示数据'}
+        }
+        if (data.method === 'window') value = false
+        port1.postMessage({type:'result',id:data.id,ok:true,value})
+    }
+    frame.contentWindow.postMessage({type:'fdunav:connect',apiVersion:1,pluginId,surface:'app',state:{pages}},origin,[port2])
+}
+frame.src = origin + '/index.html'
+document.querySelector('.plugin-host-app').append(frame)
+</script>
+</body>
+</html>

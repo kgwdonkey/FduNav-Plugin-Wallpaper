@@ -1,0 +1,84 @@
+# 映景壁纸 · FduNav 桌面端
+
+在 FduNav 窗口里使用本地图片或静音循环视频，保留原有的课程、聊天和通知页面。内置「青岚」「橘洲」「星河」三幅风景，首次使用默认显示「青岚」。
+
+[下载正式版 package.zip](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/latest/download/package.zip) · [版本记录](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases) · [反馈问题](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/issues)
+
+## 从哪里打开
+
+1. 打开 **设置 → 插件**。在插件市场找到「映景壁纸」后点 **安装**。也可在 **插件管理 → 安装插件 → 从压缩包安装** 中选择上面的 `package.zip`，无需解压。
+2. 在「插件管理」中阅读权限并启用，再点 **使用整窗界面**。同一时间只能使用一个整窗插件。
+3. 点击**侧边栏分隔线上方的风景图标**。悬停提示为「壁纸」。窄窗口会把导航移到底部，图标在分隔线左边。再次点击即可返回原页面。也可以直接点其他导航图标。
+4. 在壁纸库选择内置风景，或点 **导入图片或视频**。支持多选和拖放，第一份成功导入的素材会自动应用。
+
+![壁纸库、三幅内置风景和分隔线上方的入口](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.1/docs/gallery.png)
+
+## 显示与播放
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 调整构图 | 在「显示设置」选择铺满、完整或拉伸。铺满时可调整水平和垂直取景。完整模式会保留画面比例，边缘可能留空。 |
+| 让文字更清楚 | 增加背景模糊、遮罩浓度或面板不透明度。浅色主题提亮背景，深色主题压暗背景。点「重置画面」可恢复默认显示参数。 |
+| 查看实际效果 | 「预览界面」暂时收起编辑面板，显示当前页面。「放大预览」去掉遮罩和模糊。点击「退出预览」或按 Esc 返回，再按一次 Esc 关闭面板。 |
+| 控制视频 | 在壁纸库或「显示设置」中暂停、继续，播放速度可设为 0.5 到 2 倍。窗口隐藏或最小化时暂停，恢复后保留手动暂停状态。 |
+| 自动轮换 | 选择间隔后关闭面板，当前分组至少需两项。「我的壁纸」和「内置风景」分开轮换。可开启随机顺序。打开面板或隐藏窗口会暂停计时，返回后重新计时。 |
+
+![深色主题下的聊天页面，使用模拟数据](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.1/docs/chat-dark.png)
+
+## 恢复默认界面
+
+右上方的开关仅用于隐藏背景。要退出整窗模式，请在 **设置 → 插件 → 打开 FduNav 插件管理** 中点击 **恢复默认界面**，随后可以禁用或卸载。若界面无法操作，可从托盘打开插件管理，或完全退出后用 `--safe-mode` 启动 FduNav。
+
+## 格式和本地数据
+
+- 推荐 JPG、PNG、WebP、GIF、MP4（H.264）和 WebM（VP9）。还会尝试 AVIF、BMP、M4V、MOV、OGV。是否支持取决于当前 Electron 的解码器，文件后缀无法保证兼容。解码失败的素材不会入库。视频无画面时可转为上述推荐格式。
+- 仅作用于 FduNav 桌面端窗口，系统桌面和其他独立窗口不受影响。没有 Steam 订阅、网页壁纸、创意工坊项目或 scene.pkg 渲染功能。
+- 媒体副本、缩略图和偏好存放于当前 FduNav 配置的插件源 IndexedDB，同一配置下切换校园账号仍可见。媒体导入不上传文件。原文件可移动，建议自行备份。可用空间取决于本地磁盘和运行时配额。
+- 在缩略图上点垃圾桶并确认可移除一项。「清空」删除个人壁纸库副本，保留原文件。**卸载前如需删除这些副本，请先清空**。宿主卸载插件时可能保留浏览器存储。
+
+## 权限和兼容性
+
+目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/da0a099896dc5b92ed1383811c59a75700052b71) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
+
+**整窗模式需要 [清单](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/main/plugin.json) 中的 19 项业务权限。** 登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡、LLM 设置等功能通过官方 SDK 调用宿主服务。使用这些页面时，输入和业务数据会经过插件内的界面代码。只安装可信来源的包。壁纸模块本身不调用校园数据接口。清单未申请外部域名、独立网络访问、插件管理、后台任务或独立窗口权限。内置插件管理由宿主打开。
+
+同一时间只能有一个整窗界面。其他插件的独立页面由宿主叠加显示，页面本身的背景可能遮住壁纸。切换到壁纸库会收起独立插件页面，返回时该页面可能重新加载。其他插件的内置页面替换、操作覆盖以及宿主升级后的新界面功能不保证在这个版本中生效。若需要这些功能，可切回默认界面。
+
+## 参考与授权
+
+- 使用 [FduNav-Desktop 的 SDK 和原版界面](https://github.com/CPJiNan/FduNav-Desktop/tree/da0a099896dc5b92ed1383811c59a75700052b71/src)，参考 [CPJiNan 的莱茵生命 UI](https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI/tree/0d21841af891eefc65006c94960cb83e55541c20) 整窗接入方式。服务桥接及沙箱表单处理改编自该项目，按本插件的权限与窗口布局调整。FduNav 及莱茵生命 UI 的原作者为 CPJiNan 和相关贡献者。
+- 借鉴 DeepSeek Harness 社区 [dsh-wallpaper-bg](https://github.com/nishuoyang/dsh-wallpaper-bg) 的本地媒体库、首帧缩略图和交叉淡入，[dsh-wallpaper-engine](https://github.com/sakuraaa667/dsh-wallpaper-engine) 的静音循环与画面适配，[dsh-any-background](https://github.com/Tkingxiao/dsh-any-background) 的取景和透明度调节，以及 [wallpaper-plugin](https://github.com/Ayase34/wallpaper-plugin) 的轮换时机。以上插件均无需另装。
+- 按 AGPL-3.0 发布，见 [LICENSE](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/main/LICENSE)。安装包包含依赖许可 `THIRD_PARTY.md`。内置风景由 `scripts/scenes.mjs` 生成。界面截图使用测试配置与模拟数据。
+
+## 从源码构建
+
+需要 Node.js 24、npm、Python 3 和 Git。两个仓库须位于同一个父目录。插件与桌面端共享依赖，构建只读取相邻的宿主源码，不会改动已安装的客户端。
+
+```sh
+git clone https://github.com/CPJiNan/FduNav-Desktop.git
+git -C FduNav-Desktop checkout --detach da0a099896dc5b92ed1383811c59a75700052b71
+git clone --branch v1.0.1 https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper.git
+cd FduNav-Desktop
+npm ci --ignore-scripts
+cd ../FduNav-Plugin-Wallpaper
+npm test
+npm run package
+```
+
+产物为 `dist/` 和 `package.zip`。Windows 默认调用 `python`，其他系统调用 `python3`。可通过环境变量 `PYTHON` 指定解释器。
+
+## 运行桌面测试
+
+另需 FFmpeg（含 libx264 和 libvpx-vp9）。测试使用独立临时配置、生成的媒体和模拟校园服务，无需登录。系统文件选择由自动化代选。Windows 的原生可见性测试会短暂置前一个测试窗口。
+
+```sh
+cd ../FduNav-Desktop
+npx install-electron
+npm run build
+cd ../FduNav-Plugin-Wallpaper
+npm install --no-save --package-lock=false playwright@1.62.1
+npm run test:electron
+npm run test:layout
+```
+
+布局测试覆盖明暗主题、7 个主页面、日历的 5 种视图、11 个设置页、壁纸库、显示设置及两种预览。检查导航命中位置、分隔线顺序、窗口边界和水平溢出。报告和截图保存在 `artifacts/`。可设置 `WALLPAPER_TEST_SCALE` 为 `1.25` 或 `1.5` 测试其他缩放比例。
