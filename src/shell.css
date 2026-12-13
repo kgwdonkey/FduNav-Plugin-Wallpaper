@@ -42,6 +42,51 @@
 .wp-shell .settings-tab { flex: none; }
 .wp-shell .settings-tabs { scroll-padding: 8px; }
 
+/* The manager nests another layer of cards inside the settings sheet.
+   Leave enough of the original image visible through both layers. */
+.wp-root[data-enabled=true] .wp-shell #settings-panel-plugins {
+    background-color: color-mix(in srgb, var(--panel-bg) calc(var(--wp-panel) * .72), transparent);
+}
+.wp-root[data-enabled=true] #settings-panel-plugins :is(
+    .plugin-card, .plugins-banner, .plugins-filters, .plugins-empty, .plugins-download
+) {
+    background-color: color-mix(in srgb, var(--panel-bg) calc(var(--wp-panel) * .76), transparent);
+    border-color: color-mix(in srgb, var(--color-border-default) 70%, transparent);
+}
+.wp-shell .plugins-panel, .wp-shell .plugins-main { grid-template-columns: minmax(0, 1fr); }
+.wp-shell .plugins-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.wp-shell .plugin-card-body { grid-template-columns: minmax(0, 1fr); }
+.wp-shell .plugin-card-heading { grid-template-columns: minmax(0, 1fr); }
+.wp-shell .plugins-install-dialog input { min-width: 0; width: 100%; }
+@container (max-width: 30rem) {
+    .wp-shell .plugin-card { padding: 12px; gap: 9px; }
+    .wp-shell .plugin-card-head, .wp-shell .plugin-card-title { gap: 6px; }
+    .wp-shell .plugins-header-actions button, .wp-shell .plugin-card-actions button,
+    .wp-shell .plugins-tab, .wp-shell .plugins-filter { padding-inline: 9px; }
+    .wp-shell .plugins-layout, .wp-shell .plugins-main { gap: 10px; }
+    .wp-shell .plugins-filters { gap: 2px; padding: 4px; }
+    .wp-shell .plugins-filter { gap: 4px; font-size: 13px; }
+}
+@container (max-width: 18rem) {
+    .wp-shell .plugins-heading { gap: 6px; }
+    .wp-shell .plugins-header { gap: 7px; }
+    .wp-shell .plugins-banner { padding: 8px; gap: 6px; }
+    .wp-shell .plugins-banner p { font-size: 12px; }
+    .wp-shell .plugins-banner button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+    .wp-shell .plugins-header-actions { gap: 6px; }
+    .wp-shell .plugins-header-actions button { min-height: 32px; font-size: 13px; }
+    .wp-shell .plugins-search, .wp-shell .plugins-search input { min-height: 34px; }
+    .wp-shell .plugin-card-icon { display: none; }
+    .wp-shell .plugin-card-head { flex-wrap: wrap; }
+    .wp-shell .plugin-card-heading { flex-basis: 100%; }
+    .wp-shell .plugin-card-title h2 { white-space: normal; }
+    .wp-shell .plugins-filter { padding-inline: 4px; }
+    .wp-shell .plugins-install-menu { min-width: min(11rem, 90cqw); }
+}
+@media (max-height:520px) {
+    .wp-shell .plugins-panel { gap: 9px; }
+}
+
 @media (min-width:681px) and (max-height:600px) {
     .wp-shell .app-rail { gap: 2px; padding-block: 6px; }
     .wp-shell .rail-bottom { gap: 2px; padding-top: 4px; margin-top: 0; }

@@ -1,6 +1,7 @@
 import {type CSSProperties, memo, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {connectPlugin, type PluginClient} from '@host/plugin-sdk'
+import {connectPlugin, type PluginClient, type PluginViewState} from '@host/plugin-sdk'
+import {PluginReadmes} from '@host/renderer/src/plugins/PluginReadme'
 import type {WidgetNavigateEvent} from '@host/shared/plugin-widgets'
 import '@host/renderer/src/styles/base.css'
 import StockApp from '@host/renderer/src/App'
@@ -19,13 +20,36 @@ const App = memo(StockApp)
 
 type Props = {client: PluginClient; runtime: ReturnType<typeof connectHost>}
 
+function managerRequest(state: PluginViewState) {
+    if (!state.openPlugins) return null
+    return {tab: state.pluginTab ?? 'local', seq: state.managerSequence ?? 0}
+}
+
 function Window({client, runtime}: Props) {
     const [mode, setMode] = useState<Preview | 'closed'>('closed')
     const editing = mode !== 'closed'
     const expanded = editing && mode !== null
     const [navigation, setNavigation] = useState<(WidgetNavigateEvent & {seq: number}) | null>(null)
+    const [manager, setManager] = useState(() => managerRequest(client.state))
     const studio = useWallpapers(editing)
     const {settings, error, storageError} = studio
+
+    // A tray/CLI request may be present in the handshake (cold start), or
+    // arrive as a state update later. Repeated snapshots must not reset a tab
+    // that the user selected after the request was delivered.
+    useEffect(() => {
+        function sync(state: PluginViewState) {
+            const next = managerRequest(state)
+            setManager(previous => previous?.seq === next?.seq && previous?.tab === next?.tab ? previous : next)
+        }
+        const stop = client.onState(sync)
+        sync(client.state)
+        return stop
+    }, [client])
+
+    useEffect(() => {
+        if (manager) setMode('closed')
+    }, [manager])
 
     useEffect(() => {
         client.ready()
@@ -74,7 +98,10 @@ function Window({client, runtime}: Props) {
             <Host.Provider value={{client, covered: editing && mode !== 'app'}}>
                 <WallpaperContext.Provider value={{open: () => setMode(editing ? 'closed' : null), active: editing,
                     ready: studio.loaded || !!storageError, error: error || storageError}}>
-                    <App runtime={runtime} navigateRequest={navigation}/>
+                    <PluginReadmes initialIds={[]}>
+                        <App runtime={runtime} navigateRequest={navigation} openPlugins={!!manager}
+                             pluginTab={manager?.tab} managerRequest={manager}/>
+                    </PluginReadmes>
                 </WallpaperContext.Provider>
             </Host.Provider>
         </div>

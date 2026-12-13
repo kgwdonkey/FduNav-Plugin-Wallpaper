@@ -4,7 +4,7 @@ import type {PluginFrameSpec} from '@host/renderer/src/plugins/runtime'
 
 export const Host = createContext<{client: PluginClient; covered: boolean} | null>(null)
 
-// PluginFrame and PluginPanel replace only App.tsx's two host-only imports at build time.
+// Only independent page frames need to be placed by the parent window.
 export function PluginFrame({spec}: {spec: PluginFrameSpec}) {
     const {client, covered} = useContext(Host)!
     const slot = useRef<HTMLDivElement>(null)
@@ -32,17 +32,4 @@ export function PluginFrame({spec}: {spec: PluginFrameSpec}) {
         }
     }, [client, covered, spec])
     return <div ref={slot} style={{height: '100%'}}>{error && <p role="alert">{error}</p>}</div>
-}
-
-export function PluginPanel() {
-    const {client} = useContext(Host)!
-    const [error, setError] = useState(false)
-    return <>
-        <h2 className="settings-panel-title">插件</h2>
-        <button type="button" className="secondary-button" onClick={() => {
-            void client.window.openPluginManager().catch(() => setError(true))
-        }}>打开 FduNav 插件管理</button>
-        <p className="section-description">可在插件管理中安装插件、恢复默认界面，或按 Esc 返回。</p>
-        {error && <p role="alert">无法打开插件管理，请从 FduNav 托盘菜单进入。</p>}
-    </>
 }

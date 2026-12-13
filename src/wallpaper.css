@@ -75,6 +75,8 @@
     gap: var(--space);
 }
 .wp-editor[data-full=true] .wp-canvas { grid-template-columns: 1fr; }
+.wp-editor[data-preview=true] { pointer-events: none; }
+.wp-editor[data-preview=true] .wp-float { pointer-events: auto; }
 .wp-editor[data-full=true] .wp-float {
     position: fixed;
     left: 6px;

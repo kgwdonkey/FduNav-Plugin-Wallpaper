@@ -31,7 +31,18 @@ const chat = {
     username:'demo', sessionId:'demo', sessions:[], turns:[], busy:false, status:'', sources:[],
     research:{webReady:false,campus:{status:'missing',loggedIn:false,email:null}}
 }
+const installed = {
+    installed:[{manifest:{apiVersion:1,id:pluginId,name:'映景壁纸',version:'1.0.2',permissions:['plugins'],
+        description:'本地图片与视频',views:{app:'index.html'}}, enabled:true, hasReadme:true}],
+    safeMode:false, application:pluginId, issues:[]
+}
 const answers = {
+    'plugins.get':installed, 'plugins.reload':installed, 'plugins.stars':12,
+    'plugins.market':{configured:true,updatedAt:null,warnings:[],entries:[
+        {id:pluginId,name:'映景壁纸',description:'本机壁纸库',author:'demo',repo:'https://example.invalid/wallpaper'},
+        {id:'demo.another',name:'示例插件',description:'测试插件市场在窄窗口中的布局。',author:'demo',repo:'https://example.invalid/demo'}
+    ]},
+    'plugins.readme':{name:'映景壁纸',markdown:'# 本地说明\n\n测试文档'},
     'accounts.getTheme': 'dark',
     'accounts.getState': {status:'signed-in', username:'demo'},
     'messagePreferences.get': {

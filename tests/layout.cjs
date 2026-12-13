@@ -29,9 +29,9 @@ function measure(root) {
     const editor = root.querySelector('.wp-editor')
     if (editor && rect(editor).left < rect(rail).right && rect(editor).bottom > rect(rail).top) outside.push('editor overlaps nav')
     if (root.querySelector('.window-titlebar [aria-label="壁纸"]')) outside.push('titlebar')
-    for (const el of root.querySelectorAll('.rail-button,.window-button,.wp-switch,.wp-rotation select,.wp-panel header button,.wp-nav button,.wp-float button')) {
+    for (const el of root.querySelectorAll('.rail-button,.window-button,.wp-switch,.wp-rotation select,.wp-panel header button,.wp-nav button,.wp-float button,.plugins-tab')) {
         const b = rect(el)
-        if (!b.width) continue
+        if (!b.width || getComputedStyle(el).visibility !== 'visible') continue
         if (b.left < -1 || b.right > innerWidth+1 || b.top < -1 || b.bottom > innerHeight+1) outside.push(el.ariaLabel || info(el))
         if (!el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))) outside.push('obstructed '+ (el.ariaLabel||el.innerText||info(el)))
     }
@@ -62,6 +62,7 @@ module.exports = async function layout({app,page,frame,resize}) {
     })
     const click = name => activate(frame.getByRole('button',{name,exact:true}))
     const target = await app.browserWindow(page)
+    const managerOnly = process.argv.includes('--manager')
     async function save(name) {
         if (name.endsWith('-library')) {
             await frame.locator('.wp-scenes img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())))
@@ -88,6 +89,7 @@ module.exports = async function layout({app,page,frame,resize}) {
                 const prefix = width+'-'+theme+'-'
                 await root.evaluate((_,theme)=>document.documentElement.dataset.theme=theme,theme)
                 for (const [id,label,selector] of screens) {
+                    if (managerOnly) break
                     await click(label)
                     await frame.locator(selector).first().waitFor()
                     await save(prefix+id)
@@ -101,9 +103,21 @@ module.exports = async function layout({app,page,frame,resize}) {
                 }
                 await click('设置')
                 for (const tab of tabs) {
+                    if (managerOnly && tab !== 'plugins') continue
                     await activate(frame.locator('#settings-tab-'+tab))
                     await frame.locator('#settings-panel-'+tab).waitFor()
+                    if (tab === 'plugins') {
+                        await click('插件管理')
+                        await frame.locator('.plugins-grid .plugin-card').first().waitFor()
+                        await frame.locator('.settings-panel').evaluate(node=>node.scrollTop=0)
+                    }
                     await save(prefix+'settings-'+tab)
+                    if (tab === 'plugins') {
+                        await click('插件市场')
+                        await frame.locator('.plugins-layout.is-market .plugin-card').first().waitFor()
+                        await save(prefix+'market')
+                        await click('插件管理')
+                    }
                 }
                 await activate(frame.locator('#settings-tab-plugins'))
                 await click('壁纸')
@@ -124,7 +138,7 @@ module.exports = async function layout({app,page,frame,resize}) {
         writeFileSync(join(dir,'layout.json'),JSON.stringify(rows,null,2))
         await target.dispose()
     }
-    assert.equal(rows.length,sizes.length*2*26)
+    assert.equal(rows.length,sizes.length*2*(managerOnly ? 6 : 27))
     console.log('Layout cases:',rows.length)
     assert.deepEqual(rows.filter(r=>r.overflow.length || r.outside.length || r.scrollX || r.scrollY).map(r=>r.name),[])
 }
