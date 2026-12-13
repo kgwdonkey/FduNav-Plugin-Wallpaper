@@ -1,10 +1,15 @@
 /* Shell sizing remains independent of whether the wallpaper is enabled. */
 .wp-root { overflow: clip; }
 .wp-shell, .wp-shell .app-shell { min-width: 0; }
-.wp-shell .window-titlebar, .wp-editor > .window-titlebar { -webkit-app-region: no-drag; }
-.wp-root[data-enabled=true] .window-titlebar {
-    background: color-mix(in srgb, var(--color-bg-canvas) 78%, transparent);
+.wp-shell .window-titlebar { -webkit-app-region: no-drag; }
+/* The SDK handles dragging above the iframe. Leave the media visible right
+   up to the top edge, with local contrast on the control glyphs only. */
+.wp-root[data-enabled=true] .window-titlebar { background: transparent; }
+.wp-root[data-enabled=true] .window-button:not(:hover) {
     color: var(--color-text-primary);
+}
+.wp-root[data-enabled=true] .window-button:not(.window-close:hover) .icon {
+    filter: drop-shadow(0 0 1px light-dark(white, black)) drop-shadow(0 0 1px light-dark(white, black));
 }
 .wp-shell .app-rail {
     max-height: calc(100% - var(--layout-page-gutter));

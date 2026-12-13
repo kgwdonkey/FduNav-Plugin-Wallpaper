@@ -29,6 +29,13 @@ function measure(root) {
     const editor = root.querySelector('.wp-editor')
     if (editor && rect(editor).left < rect(rail).right && rect(editor).bottom > rect(rail).top) outside.push('editor overlaps nav')
     if (root.querySelector('.window-titlebar [aria-label="壁纸"]')) outside.push('titlebar')
+    const title = root.querySelector('.window-titlebar')
+    const media = root.querySelector('.wp-background > :last-child')
+    if (getComputedStyle(title).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+        getComputedStyle(title).backgroundImage !== 'none' || !media || rect(media).top !== 0 ||
+        Math.abs(rect(media).width - innerWidth) > 1 || Math.abs(rect(media).height - innerHeight) > 1) {
+        outside.push('wallpaper does not reach the top edge')
+    }
     for (const el of root.querySelectorAll('.rail-button,.window-button,.wp-switch,.wp-rotation select,.wp-panel header button,.wp-nav button,.wp-float button,.plugins-tab')) {
         const b = rect(el)
         if (!b.width || getComputedStyle(el).visibility !== 'visible') continue

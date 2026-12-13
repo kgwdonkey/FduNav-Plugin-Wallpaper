@@ -104,6 +104,45 @@ async function connect() {
     await frame.locator('#account-username').waitFor()
     assert.equal(await frame.locator('html').evaluate(() => location.protocol), 'fdunav-plugin:')
 }
+async function checkTitlebar() {
+    const bar = frame.locator('.window-titlebar')
+    const controls = frame.locator('.window-controls')
+    const drag = page.locator('.plugin-drag-region')
+    await drag.waitFor()
+    const buttons = await controls.boundingBox()
+    const region = await drag.boundingBox()
+    assert.equal(await controls.locator('button:enabled').count(), 3)
+    assert.ok(region.y === 0 && region.x === 0 && Math.abs(region.height - buttons.height) <= 1)
+    assert.ok(region.width <= buttons.x + 0.5 && region.width >= buttons.x - 1)
+    // Keep the controls' filter layer intact: hiding the entire header changes
+    // Chromium compositing and can introduce +/-2 levels of rounding noise.
+    // Only switch the titlebar paint; the old 78% fill is a negative control.
+    const clip = {x:0,y:0,width:Math.floor(buttons.x)-1,height:Math.floor(region.height)}
+    const visible = await page.screenshot({clip})
+    try {
+        await bar.evaluate(el => el.style.setProperty('background','transparent','important'))
+        const bare = await page.screenshot({clip})
+        await bar.evaluate(el => el.style.setProperty('background',
+            'color-mix(in srgb, var(--color-bg-canvas) 78%, transparent)','important'))
+        const previous = await page.screenshot({clip})
+        const comparison = await app.evaluate(({nativeImage}, images) => {
+            const [actual, clear, tinted] = images.map(data =>
+                nativeImage.createFromBuffer(Buffer.from(data,'base64')).toBitmap())
+            let changed = 0
+            for (let i=0; i<clear.length; i+=4) {
+                if (Math.abs(tinted[i]-clear[i]) > 10 || Math.abs(tinted[i+1]-clear[i+1]) > 10 ||
+                    Math.abs(tinted[i+2]-clear[i+2]) > 10) changed++
+            }
+            return {pixels:clear.length/4, matches:actual.equals(clear), changed}
+        }, [visible,bare,previous].map(data=>data.toString('base64')))
+        console.log('Titlebar comparison:',comparison)
+        assert.ok(comparison.changed > comparison.pixels / 2, 'Old titlebar must be distinguishable')
+        assert.ok(comparison.matches, 'The top edge must match the transparent reference')
+    } finally {
+        await bar.evaluate(el => el.style.removeProperty('background'))
+    }
+    console.log('PASS titlebar pixels match wallpaper, control buttons excluded from native drag region')
+}
 async function openFixture() {
     const opened = app.waitForEvent('window')
     const layout = process.argv.includes('--layout')
@@ -216,6 +255,7 @@ async function run() {
     await frame.locator('.wp-background img[data-id="lake"]').waitFor()
     console.log('PASS archive, consent, full-window SDK handshake, stock sign-in and bundled wallpaper')
     await shot('home')
+    await checkTitlebar()
     await click('壁纸')
     await shot('gallery')
     await click('使用 星河')
@@ -287,6 +327,9 @@ async function run() {
     await frame.getByRole('switch', {name:'开启壁纸'}).click()
     await click('放大预览')
     await frame.locator('.wp-editor[data-full=true]').waitFor()
+    const exitPreview = await button(frame, '退出预览').boundingBox()
+    const previewDrag = await page.locator('.plugin-drag-region').boundingBox()
+    assert.ok(previewDrag.x >= exitPreview.x + exitPreview.width && previewDrag.width > 0)
     await page.keyboard.press('Escape')
     await frame.locator('.wp-editor[data-full=false]').waitFor()
     await frame.locator('.wp-upload').evaluate((zone, data) => {

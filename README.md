@@ -1,17 +1,20 @@
 # 映景壁纸 · FduNav 桌面端
 
-在 FduNav 窗口里使用本地图片或静音循环视频，保留原有的课程、聊天和通知页面。内置「青岚」「橘洲」「星河」三幅风景，首次使用默认显示「青岚」。
+在 FduNav 中使用本地图片或静音循环视频。默认的「铺满」模式让画面延伸到窗口上沿。拖动顶部空白处可以移动窗口，右上角仍可最小化、最大化、还原或关闭窗口。
 
-**v1.0.2 本地修复版**　打开「设置 → 插件」后可以直接切换「插件管理」和「插件市场」。切换标签或刷新列表时，壁纸和侧栏会保留。升级时新增一项「插件管理」权限，需重新启用并选择整窗界面。
+[下载最新版 package.zip](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/latest/download/package.zip) · [v1.0.3 更新记录](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/tag/v1.0.3) · [反馈问题](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/issues)
+
+**从 v1.0.1 升级**　新版增加了「插件管理」权限。更新后请查看权限并重新启用，选择「使用整窗界面」。原有壁纸库和显示偏好会保留。从 v1.0.2 升级无需新增权限。
 
 ## 从哪里打开
 
-1. 在 **设置 → 插件 → 插件管理 → 安装插件 → 从压缩包安装** 中选择本地修复版的 `package.zip`，无需解压。旧版已进入原生管理器时，可先按 Esc 返回。
+1. 打开 **设置 → 插件 → 插件市场**，找到「映景壁纸」后点 **安装**。如果尚未列出，可在 **插件管理 → 安装插件 → 从压缩包安装** 中选择上面的 `package.zip`，无需解压。
 2. 在「插件管理」中阅读权限并启用，再点 **使用整窗界面**。同一时间只能使用一个整窗插件。
 3. 点击**侧边栏分隔线上方的风景图标**。悬停提示为「壁纸」。窄窗口会把导航移到底部，图标在分隔线左边。再次点击即可返回原页面。也可以直接点其他导航图标。
-4. 在壁纸库选择内置风景，或点 **导入图片或视频**。支持多选和拖放，第一份成功导入的素材会自动应用。
+4. 在壁纸库选择「青岚」「橘洲」「星河」中的一幅，或点 **导入图片或视频**。支持多选和拖放，第一份成功导入的素材会自动应用。
+5. 在 **设置 → 插件** 可以直接切换「插件管理」与「插件市场」。浏览或刷新列表时，壁纸、侧栏和视频播放状态都会保留。
 
-![壁纸库、三幅内置风景和分隔线上方的入口](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.1/docs/gallery.png)
+![壁纸延伸到标题栏，侧栏分隔线上方是壁纸库入口](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.3/docs/gallery.png)
 
 ## 显示与播放
 
@@ -23,7 +26,7 @@
 | 控制视频 | 在壁纸库或「显示设置」中暂停、继续，播放速度可设为 0.5 到 2 倍。窗口隐藏或最小化时暂停，恢复后保留手动暂停状态。 |
 | 自动轮换 | 选择间隔后关闭面板，当前分组至少需两项。「我的壁纸」和「内置风景」分开轮换。可开启随机顺序。打开面板或隐藏窗口会暂停计时，返回后重新计时。 |
 
-![深色主题下的聊天页面，使用模拟数据](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.1/docs/chat-dark.png)
+![深色主题下的聊天页面，使用模拟数据](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.3/docs/chat-dark.png)
 
 ## 恢复默认界面
 
@@ -42,7 +45,7 @@
 
 目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/da0a099896dc5b92ed1383811c59a75700052b71) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
 
-**整窗模式声明了 20 项服务权限。** 原有的 19 项业务权限用于登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡和 LLM 设置等页面。输入和业务数据会经过插件内的界面代码。请只安装可信来源的包。
+**整窗模式声明了 [20 项服务权限](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/v1.0.3/plugin.json)。** 原有的 19 项业务权限用于登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡和 LLM 设置等页面。输入和业务数据会经过插件内的界面代码。请只安装可信来源的包。
 
 新增的 `plugins` 权限用于在整窗界面内运行 FduNav 的插件管理和市场页面，包括查看已安装列表、访问市场、查看文档、安装、启停、卸载和切换整窗插件。这项权限也可以管理其他插件。壁纸模块本身不调用校园数据接口。清单未申请外部域名、独立网络访问、后台任务或独立窗口权限。
 
@@ -61,7 +64,7 @@
 ```sh
 git clone https://github.com/CPJiNan/FduNav-Desktop.git
 git -C FduNav-Desktop checkout --detach da0a099896dc5b92ed1383811c59a75700052b71
-# 将随附的 v1.0.2 源码解压到同级目录 FduNav-Plugin-Wallpaper
+git clone --branch v1.0.3 https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper.git
 cd FduNav-Desktop
 npm ci --ignore-scripts
 cd ../FduNav-Plugin-Wallpaper
@@ -85,4 +88,4 @@ npm run test:electron
 npm run test:layout
 ```
 
-布局测试覆盖明暗主题、7 个主页面、日历的 5 种视图、11 个设置页、壁纸库、显示设置及两种预览。检查导航命中位置、分隔线顺序、窗口边界和水平溢出。报告和截图保存在 `artifacts/`。可设置 `WALLPAPER_TEST_SCALE` 为 `1.25` 或 `1.5` 测试其他缩放比例。
+布局测试覆盖明暗主题、7 个主页面、日历的 5 种视图、11 个设置页、插件市场、壁纸库、显示设置及两种预览。检查标题栏透明度、画面边界、导航按钮位置和水平溢出。桌面回归还将顶部空白处的实际像素与透明背景和旧版底色进行对比，并检查拖动区域避开窗口按钮和退出预览按钮。报告和截图保存在 `artifacts/`。可设置 `WALLPAPER_TEST_SCALE` 为 `1.25` 或 `1.5` 测试其他缩放比例。
