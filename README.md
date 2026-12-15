@@ -45,7 +45,7 @@
 
 ## 权限和兼容性
 
-目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
+目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/bdd393d70eeb1a3f21d75f864b67ae60725be88b) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
 
 **整窗模式声明了 [20 项服务权限](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/v1.0.4/plugin.json)。** 原有的 19 项业务权限用于登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡和 LLM 设置等页面。输入和业务数据会经过插件内的界面代码。请只安装可信来源的包。
 
@@ -57,7 +57,7 @@
 
 ## 参考与授权
 
-- 使用 [FduNav-Desktop 的 SDK 和原版界面](https://github.com/CPJiNan/FduNav-Desktop/tree/371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5/src)，参考 [CPJiNan 的莱茵生命 UI](https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI/tree/0d21841af891eefc65006c94960cb83e55541c20) 整窗接入方式。服务桥接及沙箱表单处理改编自该项目，按本插件的权限与窗口布局调整。FduNav 及莱茵生命 UI 的原作者为 CPJiNan 和相关贡献者。
+- 使用 [FduNav-Desktop 的 SDK 和原版界面](https://github.com/CPJiNan/FduNav-Desktop/tree/bdd393d70eeb1a3f21d75f864b67ae60725be88b/src)，参考 [CPJiNan 的莱茵生命 UI](https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI/tree/0d21841af891eefc65006c94960cb83e55541c20) 整窗接入方式。服务桥接及沙箱表单处理改编自该项目，按本插件的权限与窗口布局调整。FduNav 及莱茵生命 UI 的原作者为 CPJiNan 和相关贡献者。
 - 借鉴 DeepSeek Harness 社区 [dsh-wallpaper-bg](https://github.com/nishuoyang/dsh-wallpaper-bg) 的本地媒体库、首帧缩略图和交叉淡入，[dsh-wallpaper-engine](https://github.com/sakuraaa667/dsh-wallpaper-engine) 的静音循环与画面适配，[dsh-any-background](https://github.com/Tkingxiao/dsh-any-background) 的取景和透明度调节，以及 [wallpaper-plugin](https://github.com/Ayase34/wallpaper-plugin) 的轮换时机。以上插件均无需另装。
 - 按 AGPL-3.0 发布，见 [LICENSE](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/main/LICENSE)。安装包包含依赖许可 `THIRD_PARTY.md`。内置风景由 `scripts/scenes.mjs` 生成。界面截图使用测试配置与模拟数据。
 
@@ -67,7 +67,7 @@
 
 ```sh
 git clone https://github.com/CPJiNan/FduNav-Desktop.git
-git -C FduNav-Desktop checkout --detach 371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5
+git -C FduNav-Desktop checkout --detach bdd393d70eeb1a3f21d75f864b67ae60725be88b
 git clone --branch v1.0.4 https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper.git
 cd FduNav-Desktop
 npm ci --ignore-scripts
