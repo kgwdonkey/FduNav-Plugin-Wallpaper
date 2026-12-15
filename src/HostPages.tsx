@@ -1,14 +1,25 @@
-import {createContext, useContext, useEffect, useRef, useState} from 'react'
+import {createContext, useContext, useEffect, useRef, useState, type ComponentProps} from 'react'
+import {SettingsView as StockSettings} from '@host/renderer/src/plugins/SettingsView'
+import {SettingSlot} from './SettingSlot'
+import {usePluginAppearance} from './pluginAppearance'
 import type {PluginClient} from '@host/plugin-sdk'
 import type {PluginFrameSpec} from '@host/renderer/src/plugins/runtime'
 
 export const Host = createContext<{client: PluginClient; covered: boolean} | null>(null)
 
-// Only independent page frames need to be placed by the parent window.
+export function SettingsView(props: ComponentProps<typeof StockSettings>) {
+    const {client, covered} = useContext(Host)!
+    if (!props.session.tabAllowed(props.id)) return null
+    return <SettingSlot key={props.id} client={client} route={`settings.${props.id}`} active={!covered}>
+        <StockSettings {...props}/>
+    </SettingSlot>
+}
+
 export function PluginFrame({spec}: {spec: PluginFrameSpec}) {
     const {client, covered} = useContext(Host)!
     const slot = useRef<HTMLDivElement>(null)
     const [error, setError] = useState('')
+    usePluginAppearance(covered || error ? undefined : spec.manifest.id)
     useEffect(() => {
         const node = slot.current
         if (covered || !node || !spec.surface.startsWith('plugin.')) return

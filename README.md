@@ -2,9 +2,11 @@
 
 在 FduNav 中使用本地图片或静音循环视频。默认的「铺满」模式让画面延伸到窗口上沿。拖动顶部空白处可以移动窗口，右上角仍可最小化、最大化、还原或关闭窗口。
 
-[下载最新版 package.zip](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/latest/download/package.zip) · [v1.0.3 更新记录](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/tag/v1.0.3) · [反馈问题](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/issues)
+[下载最新版 package.zip](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/latest/download/package.zip) · [v1.0.4 更新记录](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/releases/tag/v1.0.4) · [反馈问题](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/issues)
 
 **从 v1.0.1 升级**　新版增加了「插件管理」权限。更新后请查看权限并重新启用，选择「使用整窗界面」。原有壁纸库和显示偏好会保留。从 v1.0.2 升级无需新增权限。
+
+**从 v1.0.3 更新**　保持原有权限。直达插件市场时会读取已保存的消息偏好，已有完整资料的账号无需再点一次偏好页。未登录、资料缺失时仍需完成首次设置。邮箱设置沿用新版空状态和编辑确认。
 
 ## 从哪里打开
 
@@ -14,7 +16,7 @@
 4. 在壁纸库选择「青岚」「橘洲」「星河」中的一幅，或点 **导入图片或视频**。支持多选和拖放，第一份成功导入的素材会自动应用。
 5. 在 **设置 → 插件** 可以直接切换「插件管理」与「插件市场」。浏览或刷新列表时，壁纸、侧栏和视频播放状态都会保留。
 
-![壁纸延伸到标题栏，侧栏分隔线上方是壁纸库入口](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.3/docs/gallery.png)
+![壁纸延伸到标题栏，侧栏分隔线上方是壁纸库入口](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.4/docs/gallery.png)
 
 ## 显示与播放
 
@@ -26,7 +28,7 @@
 | 控制视频 | 在壁纸库或「显示设置」中暂停、继续，播放速度可设为 0.5 到 2 倍。窗口隐藏或最小化时暂停，恢复后保留手动暂停状态。 |
 | 自动轮换 | 选择间隔后关闭面板，当前分组至少需两项。「我的壁纸」和「内置风景」分开轮换。可开启随机顺序。打开面板或隐藏窗口会暂停计时，返回后重新计时。 |
 
-![深色主题下的聊天页面，使用模拟数据](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.3/docs/chat-dark.png)
+![深色主题下的聊天页面，使用模拟数据](https://raw.githubusercontent.com/kgwdonkey/FduNav-Plugin-Wallpaper/v1.0.4/docs/chat-dark.png)
 
 ## 恢复默认界面
 
@@ -43,17 +45,19 @@
 
 ## 权限和兼容性
 
-目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/da0a099896dc5b92ed1383811c59a75700052b71) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
+目标是 [FduNav-Desktop](https://github.com/CPJiNan/FduNav-Desktop/tree/371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5) 的插件 API 1。普通插件页运行在独立 iframe 中，无法直接修改原窗口背景。因此本插件通过 `views.app` 运行随包编译的原版 React 界面，在该界面底下绘制壁纸。无需修改已安装的 FduNav。
 
-**整窗模式声明了 [20 项服务权限](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/v1.0.3/plugin.json)。** 原有的 19 项业务权限用于登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡和 LLM 设置等页面。输入和业务数据会经过插件内的界面代码。请只安装可信来源的包。
+**整窗模式声明了 [20 项服务权限](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/v1.0.4/plugin.json)。** 原有的 19 项业务权限用于登录、账号与主题、聊天、邮件、通知、课表、日历、校园卡和 LLM 设置等页面。输入和业务数据会经过插件内的界面代码。请只安装可信来源的包。
 
 新增的 `plugins` 权限用于在整窗界面内运行 FduNav 的插件管理和市场页面，包括查看已安装列表、访问市场、查看文档、安装、启停、卸载和切换整窗插件。这项权限也可以管理其他插件。壁纸模块本身不调用校园数据接口。清单未申请外部域名、独立网络访问、后台任务或独立窗口权限。
 
-同一时间只能有一个整窗界面。其他插件的独立页面由宿主叠加显示，页面本身的背景可能遮住壁纸。切换到壁纸库会收起独立插件页面，返回时该页面可能重新加载。其他插件的内置页面替换、操作覆盖以及宿主升级后的新界面功能不保证在这个版本中生效。若需要这些功能，可切回默认界面。
+同一时间只能有一个整窗界面。支持设置插槽的主程序会在「设置」的相应分类内显示已启用的扩展，例如「LLM」中的 Codex 连接。没有扩展、使用旧版宿主或加载失败时仍可使用内置面板。独立页面及替换设置均由 FduNav 隔离显示。打开壁纸编辑器会收起被遮挡的插件，返回时该插件可能重新加载。请先保存正在编辑的内容。
+
+采用[外观接入示例](https://github.com/kgwdonkey/FduNav-Plugin-Codex/tree/v1.4.1/integrations/appearance)的扩展可以跟随明暗模式、配色和按钮样式。只传递公开的外观参数，不传壁纸文件或个人设置。主程序的专属操作可通过托盘的「原生设置」访问。
 
 ## 参考与授权
 
-- 使用 [FduNav-Desktop 的 SDK 和原版界面](https://github.com/CPJiNan/FduNav-Desktop/tree/da0a099896dc5b92ed1383811c59a75700052b71/src)，参考 [CPJiNan 的莱茵生命 UI](https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI/tree/0d21841af891eefc65006c94960cb83e55541c20) 整窗接入方式。服务桥接及沙箱表单处理改编自该项目，按本插件的权限与窗口布局调整。FduNav 及莱茵生命 UI 的原作者为 CPJiNan 和相关贡献者。
+- 使用 [FduNav-Desktop 的 SDK 和原版界面](https://github.com/CPJiNan/FduNav-Desktop/tree/371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5/src)，参考 [CPJiNan 的莱茵生命 UI](https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI/tree/0d21841af891eefc65006c94960cb83e55541c20) 整窗接入方式。服务桥接及沙箱表单处理改编自该项目，按本插件的权限与窗口布局调整。FduNav 及莱茵生命 UI 的原作者为 CPJiNan 和相关贡献者。
 - 借鉴 DeepSeek Harness 社区 [dsh-wallpaper-bg](https://github.com/nishuoyang/dsh-wallpaper-bg) 的本地媒体库、首帧缩略图和交叉淡入，[dsh-wallpaper-engine](https://github.com/sakuraaa667/dsh-wallpaper-engine) 的静音循环与画面适配，[dsh-any-background](https://github.com/Tkingxiao/dsh-any-background) 的取景和透明度调节，以及 [wallpaper-plugin](https://github.com/Ayase34/wallpaper-plugin) 的轮换时机。以上插件均无需另装。
 - 按 AGPL-3.0 发布，见 [LICENSE](https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper/blob/main/LICENSE)。安装包包含依赖许可 `THIRD_PARTY.md`。内置风景由 `scripts/scenes.mjs` 生成。界面截图使用测试配置与模拟数据。
 
@@ -63,8 +67,8 @@
 
 ```sh
 git clone https://github.com/CPJiNan/FduNav-Desktop.git
-git -C FduNav-Desktop checkout --detach da0a099896dc5b92ed1383811c59a75700052b71
-git clone --branch v1.0.3 https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper.git
+git -C FduNav-Desktop checkout --detach 371d4ed0fa283fd745862c1e8ea9f3b414ad1ff5
+git clone --branch v1.0.4 https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper.git
 cd FduNav-Desktop
 npm ci --ignore-scripts
 cd ../FduNav-Plugin-Wallpaper
@@ -72,7 +76,7 @@ npm test
 npm run package
 ```
 
-产物为 `dist/` 和 `package.zip`。Windows 默认调用 `python`，其他系统调用 `python3`。可通过环境变量 `PYTHON` 指定解释器。
+产物为 `dist/` 和 `package.zip`。将环境变量 `FDUNAV_ROOT` 设为另一份已安装依赖的 FduNav 源码目录，类型检查、构建和桌面测试就会共用该目录。默认使用相邻的 FduNav-Desktop。构建会拦截缺少独立设置初始化的旧基线。随包编译的界面需要重新构建才能取得上游界面修复，宿主提供的设置扩展按运行时路由载入。Windows 默认调用 `python`，其他系统调用 `python3`。可通过环境变量 `PYTHON` 指定解释器。
 
 ## 运行桌面测试
 

@@ -1,11 +1,8 @@
 import {buildScenes} from './scenes.mjs'
 import {copyFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {build, normalizePath} from '../../FduNav-Desktop/node_modules/vite/dist/node/index.js'
-
-const root = fileURLToPath(new URL('..', import.meta.url))
-const host = resolve(root, '../FduNav-Desktop')
+import {root, host, vite} from './host.mjs'
+const {build, normalizePath} = await vite()
 await build({
     root, configFile: false, base: './',
     // Keep the original nav handlers, page order and settings action. Only
@@ -45,7 +42,7 @@ await build({
             {find: 'react-dom', replacement: resolve(host, 'node_modules/react-dom')},
             // Bundle the stock PluginPanel. Opening the host-only manager
             // instead would unmount the entire application and the wallpaper.
-            {find: /^\.\/plugins\/PluginFrame$/, replacement: resolve(root, 'src/HostPages.tsx')}
+            {find: /^\.\/plugins\/(?:PluginFrame|SettingsView)$/, replacement: resolve(root, 'src/HostPages.tsx')}
         ]
     },
     build: {

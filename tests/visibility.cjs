@@ -3,7 +3,7 @@
 const {app} = require('electron')
 const assert = require('node:assert/strict')
 const {setTimeout: wait} = require('node:timers/promises')
-const {basename} = require('node:path')
+const {basename, resolve} = require('node:path')
 assert.match(basename(process.env.FDUNAV_USER_DATA_DIR || ''), /^fdunav-wallpaper-/)
 
 async function check(window) {
@@ -76,4 +76,5 @@ app.once('browser-window-created', (_, window) => {
         check(window).then(() => app.quit(), err => { console.error(err); app.exit(1) })
     })
 })
-require('../../FduNav-Desktop/out/main/index.js')
+const host = process.env.FDUNAV_ROOT || resolve(__dirname, '../../FduNav-Desktop')
+require(resolve(host, 'out/main/index.js'))

@@ -46,6 +46,17 @@
 .wp-launch .rail-unread-dot { top: 5px; right: 5px; }
 .wp-shell .settings-tab { flex: none; }
 .wp-shell .settings-tabs { scroll-padding: 8px; }
+.wp-shell .settings-panel > .setting-slot {
+    position: relative;
+}
+.wp-shell .settings-panel > .setting-slot::before {
+    content: "";
+    position: absolute;
+    inset: clamp(-16px, -1.25vw, -6px);
+    background: var(--panel-bg);
+    border-radius: var(--panel-radius);
+    pointer-events: none;
+}
 
 /* The manager nests another layer of cards inside the settings sheet.
    Leave enough of the original image visible through both layers. */
