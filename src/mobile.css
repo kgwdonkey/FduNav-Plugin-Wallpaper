@@ -1,4 +1,5 @@
 .wp-editor { top: 0; }
+.wp-editor[data-preview=true] { z-index: var(--z-dropdown); }
 .wp-editor[data-full=true] .wp-float { height: var(--size-touch-target); }
 .wp-editor[data-full=true] .wp-float button { min-height: var(--size-control-md); }
 .wp-shell .app-rail { overflow: visible; }
@@ -13,6 +14,11 @@
         overflow: hidden;
     }
     .wp-shell .settings-mobile-bar { flex-shrink: 0; }
+    .wp-root:has(.settings-page.is-detail:not([hidden])) .wp-editor[data-preview=true] .wp-float {
+        left: auto;
+        right: calc(var(--shell-inset) + var(--space-2));
+        top: calc(var(--shell-inset) + var(--space-2));
+    }
     .wp-shell .setting-slot { flex: 1; min-height: 0; }
     .wp-shell .app-rail .rail-button { min-width: var(--size-control-md); height: var(--size-touch-target); }
     .wp-shell .app-shell { --dock-clearance: calc(3.75rem + 2 * var(--shell-inset)); }

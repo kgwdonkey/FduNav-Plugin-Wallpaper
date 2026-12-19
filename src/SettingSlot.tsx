@@ -13,11 +13,13 @@ export function useFrameRegion(client: PluginClient, route: PluginSettingRoute |
         const node = ref.current
         if (!owner || !node || failed) return
         const actions = isPluginSettingRoute(route) ? client.settings : client.pages
-        let open = false, disposed = false, frame = 0
+        let mounted: Promise<void> | undefined
+        let latest: Promise<void> | undefined
+        let disposed = false, frame = 0
         let previous = ''
         function close() {
-            if (open) void actions.close().catch(() => undefined)
-            open = false
+            if (mounted) void actions.close().catch(() => undefined)
+            mounted = latest = undefined
             previous = ''
         }
         function update() {
@@ -46,11 +48,12 @@ export function useFrameRegion(client: PluginClient, route: PluginSettingRoute |
             const key = JSON.stringify(region)
             if (key === previous) return
             previous = key
-            const request = open ? actions.setRegion(region) : isPluginSettingRoute(route)
+            const request = mounted ? actions.setRegion(region) : isPluginSettingRoute(route)
                 ? client.settings.mount(route, region) : client.pages.open(route, region)
-            open = true
+            mounted ??= request
+            latest = request
             void request.catch(() => {
-                if (!disposed && key === previous) setFailed(true)
+                if (request === mounted || request === latest) setFailed(true)
             })
         }
         function schedule() {
