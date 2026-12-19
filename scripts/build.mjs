@@ -13,21 +13,28 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
             transform(source, id) {
                 if (normalizePath(id).includes('/src/preload/')) this.error('Plugin bundles cannot load host preloads.')
                 if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/AboutPanel.tsx'))) {
-                    const version = '<span>{version}</span>'
-                    if (![version, 'const updates = window.appUpdates', '{updates && <button', 'setChecking(true)',
-                        'setChecking(false)', '{error && <p'].every(part => source.split(part).length === 2)) {
+                    const guard = 'if (!updates || checking) return'
+                    const refresh = '{updates && <button'
+                    if (![guard, refresh, 'const updates = window.appUpdates', 'className={`about-refresh',
+                        'aria-label="检查更新"', 'onClick={() => void check()}><Icon name="refresh"/>',
+                        'setChecking(true)', 'setChecking(false)', '{error && <p'].every(part => source.split(part).length === 2)) {
                         this.error('FduNav AboutPanel changed. Review the native update action.')
                     }
                     return "import {hostAboutLabel, openHostAbout} from '@wallpaper/connection'\n" +
-                        source.replace(version, version + `
-                            {!updates && <button type="button" className="text-button about-link" disabled={checking}
-                                onClick={() => {
-                                    setError('')
-                                    setChecking(true)
-                                    void openHostAbout().catch(() => {
-                                        setError('无法打开宿主设置，请在原生界面的「关于」中检查更新。')
-                                    }).finally(() => setChecking(false))
-                                }}>{hostAboutLabel}<Icon name="external"/></button>}`)
+                        source.replace(refresh, '{<button title={updates ? undefined : hostAboutLabel}')
+                            .replace(guard, `if (checking) return
+                            if (!updates) {
+                                setError('')
+                                setChecking(true)
+                                try {
+                                    await openHostAbout()
+                                } catch {
+                                    setError('无法打开宿主设置，请在原生界面的「关于」中检查更新。')
+                                } finally {
+                                    setChecking(false)
+                                }
+                                return
+                            }`)
                 }
                 if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/plugins/PluginPanel.tsx'))) {
                     const refresh = 'await reloadManager(tab)'
@@ -35,7 +42,7 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
                     const label = '打开{widget.title}'
                     const check = '!updateApi || !installedReady'
                     const action = "if (api) void run(() => api.openManager({host:true, tab:'local'}), () => {})"
-                    const button = "onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}"
+                    const button = 'onClick={checkUpdates}'
                     if (![refresh, widget, label, check, button].every(part => source.split(part).length === 2)) {
                         this.error('FduNav plugin manager changed. Review refresh and desktop widget handling.')
                     }
@@ -53,7 +60,7 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
                         .replace(widget, action)
                         .replace('window.location.reload()', '')
                         .replace(check, '!installedReady')
-                        .replace(button, 'onClick={() => {' + action + '}}>在原生管理器检查更新')
+                        .replace(button, `title={updateApi ? undefined : '在原生管理器检查更新'} onClick={updateApi ? checkUpdates : () => {${action}}}`)
                 }
                 if (normalizePath(id) !== normalizePath(resolve(host, 'src/renderer/src/App.tsx'))) return
                 const start = '<nav className="app-rail" aria-label="应用导航">'
