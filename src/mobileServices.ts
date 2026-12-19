@@ -68,7 +68,8 @@ export const ipcRenderer = {
             case 'mobile:clipboard':
                 return {ok: typeof input === 'string' && copy(input)}
             case 'mobile:export':
-                return exportJson(input as Parameters<typeof exportJson>[0])
+                await exportJson(input as Parameters<typeof exportJson>[0])
+                return {ok: true}
             default:
                 throw new Error('插件不支持此操作。')
         }
