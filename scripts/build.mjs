@@ -12,6 +12,23 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
             name: 'wallpaper-navigation', enforce: 'pre',
             transform(source, id) {
                 if (normalizePath(id).includes('/src/preload/')) this.error('Plugin bundles cannot load host preloads.')
+                if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/AboutPanel.tsx'))) {
+                    const version = '<span>{version}</span>'
+                    if (![version, 'const updates = window.appUpdates', '{updates && <button', 'setChecking(true)',
+                        'setChecking(false)', '{error && <p'].every(part => source.split(part).length === 2)) {
+                        this.error('FduNav AboutPanel changed. Review the native update action.')
+                    }
+                    return "import {hostAboutLabel, openHostAbout} from '@wallpaper/connection'\n" +
+                        source.replace(version, version + `
+                            {!updates && <button type="button" className="text-button about-link" disabled={checking}
+                                onClick={() => {
+                                    setError('')
+                                    setChecking(true)
+                                    void openHostAbout().catch(() => {
+                                        setError('无法打开宿主设置，请在原生界面的「关于」中检查更新。')
+                                    }).finally(() => setChecking(false))
+                                }}>{hostAboutLabel}<Icon name="external"/></button>}`)
+                }
                 if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/plugins/PluginPanel.tsx'))) {
                     const refresh = 'await reloadManager(tab)'
                     const widget = 'openWidget(manifest.id, widget.id)'
@@ -22,7 +39,16 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
                     if (![refresh, widget, label, check, button].every(part => source.split(part).length === 2)) {
                         this.error('FduNav plugin manager changed. Review refresh and desktop widget handling.')
                     }
-                    return source.replace(refresh, 'await loadMarket(true)')
+                    return source.replace(refresh, "if (tab === 'market') await loadMarket(true)")
+                        .replace(
+                            /useEffect\(\(\) => \{\s*void loadMarket\(true\)\s*\}, \[\]\)/,
+                            `const [marketRequested, requestMarket] = useState(false)
+                            useEffect(() => {
+                                if (tab !== 'market' || marketRequested) return
+                                requestMarket(true)
+                                void loadMarket(true)
+                            }, [tab, marketRequested])`
+                        )
                         .replace(label, '在原生管理器中打开{widget.title}')
                         .replace(widget, action)
                         .replace('window.location.reload()', '')
@@ -44,6 +70,7 @@ for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
                 {find: '../../preload/mobile', replacement: resolve(root, 'src/mobileServices.ts')},
                 {find: './PluginFrame', replacement: resolve(root, 'src/HostPages.tsx')},
                 ...(mobile ? [{find: /^\.\/library$/, replacement: resolve(root, 'src/mobileLibrary.ts')}] : []),
+                {find: '@wallpaper/connection', replacement: resolve(root, 'src/connection.ts')},
                 {find: '@wallpaper/rail', replacement: resolve(root, 'src/Rail.tsx')},
                 {find: '@host', replacement: resolve(host, 'src')},
                 {find: 'react', replacement: resolve(host, 'node_modules/react')},
