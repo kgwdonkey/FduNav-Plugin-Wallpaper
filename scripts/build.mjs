@@ -1,57 +1,75 @@
 import {buildScenes} from './scenes.mjs'
 import {copyFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
-import {root, host, vite} from './host.mjs'
+import {root, host as desktop, mobileHost, vite} from './host.mjs'
 const {build, normalizePath} = await vite()
-await build({
-    root, configFile: false, base: './',
-    // Keep the original nav handlers, page order and settings action. Only
-    // wrap the page list and add the wallpaper action to the pinned group.
-    plugins: [{
-        name: 'wallpaper-navigation', enforce: 'pre',
-        transform(source, id) {
-            if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/plugins/PluginPanel.tsx'))) {
-                // The parent already reloads when an installed plugin changes.
-                // A normal refresh should only re-fetch the list, not restart video.
-                // Only the native host may launch another plugin's desktop widget.
-                const refresh = 'await reloadManager(tab)'
-                const widget = 'openWidget(manifest.id, widget.id)'
-                const label = '打开{widget.title}'
-                if (![refresh, widget, label].every(part => source.split(part).length === 2)) {
-                    this.error('FduNav plugin manager changed. Review refresh and desktop widget handling.')
+for (const [name, host] of [['desktop', desktop], ['mobile', mobileHost]]) {
+    const mobile = name === 'mobile'
+    await build({
+        root, configFile: false, base: './',
+        define: {'import.meta.env.WALLPAPER_MOBILE': JSON.stringify(String(mobile))},
+        plugins: [{
+            name: 'wallpaper-navigation', enforce: 'pre',
+            transform(source, id) {
+                if (normalizePath(id).includes('/src/preload/')) this.error('Plugin bundles cannot load host preloads.')
+                if (normalizePath(id) === normalizePath(resolve(host, 'src/renderer/src/plugins/PluginPanel.tsx'))) {
+                    const refresh = 'await reloadManager(tab)'
+                    const widget = 'openWidget(manifest.id, widget.id)'
+                    const label = '打开{widget.title}'
+                    const check = '!updateApi || !installedReady'
+                    const action = "if (api) void run(() => api.openManager({host:true, tab:'local'}), () => {})"
+                    const button = "onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}"
+                    if (![refresh, widget, label, check, button].every(part => source.split(part).length === 2)) {
+                        this.error('FduNav plugin manager changed. Review refresh and desktop widget handling.')
+                    }
+                    return source.replace(refresh, 'await loadMarket(true)')
+                        .replace(label, '在原生管理器中打开{widget.title}')
+                        .replace(widget, action)
+                        .replace('window.location.reload()', '')
+                        .replace(check, '!installedReady')
+                        .replace(button, 'onClick={() => {' + action + '}}>在原生管理器检查更新')
                 }
-                return source.replace(refresh, 'await loadMarket(true)')
-                    .replace(label, '在原生管理器中打开{widget.title}')
-                    .replace(widget, "if (api) void run(() => api.openManager({host:true, tab:'local'}), () => {})")
+                if (normalizePath(id) !== normalizePath(resolve(host, 'src/renderer/src/App.tsx'))) return
+                const start = '<nav className="app-rail" aria-label="应用导航">'
+                const end = '<div className="rail-bottom">'
+                if (source.split(start).length !== 2 || source.split(end).length !== 2) {
+                    this.error('FduNav navigation changed. Check the sidebar integration before building.')
+                }
+                return "import {RailPages, WallpaperButton} from '@wallpaper/rail'\n" +
+                    source.replace(start, start + '<RailPages>').replace(end, '</RailPages><WallpaperButton/>' + end)
             }
-            if (normalizePath(id) !== normalizePath(resolve(host, 'src/renderer/src/App.tsx'))) return
-            const start = '<nav className="app-rail" aria-label="应用导航">'
-            const end = '<div className="rail-bottom">'
-            if (source.split(start).length !== 2 || source.split(end).length !== 2) {
-                this.error('FduNav navigation changed. Check the sidebar integration before building.')
-            }
-            return "import {RailPages, WallpaperButton} from '@wallpaper/rail'\n" +
-                source.replace(start, start + '<RailPages>').replace(end, '</RailPages><WallpaperButton/>' + end)
+        }],
+        resolve: {
+            alias: [
+                {find: '../../preload/mobile', replacement: resolve(root, 'src/mobileServices.ts')},
+                {find: './PluginFrame', replacement: resolve(root, 'src/HostPages.tsx')},
+                ...(mobile ? [{find: /^\.\/library$/, replacement: resolve(root, 'src/mobileLibrary.ts')}] : []),
+                {find: '@wallpaper/rail', replacement: resolve(root, 'src/Rail.tsx')},
+                {find: '@host', replacement: resolve(host, 'src')},
+                {find: 'react', replacement: resolve(host, 'node_modules/react')},
+                {find: 'react-dom', replacement: resolve(host, 'node_modules/react-dom')},
+                {find: /^\.\/plugins\/(?:PluginFrame|SettingsView)$/, replacement: resolve(root, 'src/HostPages.tsx')}
+            ]
+        },
+        build: {
+            target: mobile ? ['chrome110', 'safari16.4'] : 'chrome140',
+            cssTarget: mobile ? ['chrome110', 'safari16.4'] : 'chrome140',
+            emptyOutDir: !mobile,
+            cssCodeSplit: false,
+            rolldownOptions: {
+                input: resolve(root, mobile ? 'src/mobile.ts' : 'src/main.tsx'),
+                output: {
+                    entryFileNames: 'assets/' + name + '.js',
+                    assetFileNames: asset => asset.names.some(n => n.endsWith('.css'))
+                        ? 'assets/' + name + '.css' : 'assets/[name]-[hash][extname]'
+                }
+            },
+            license: {fileName: mobile ? 'THIRD_PARTY_MOBILE.md' : 'THIRD_PARTY.md'},
+            chunkSizeWarningLimit: 2000
         }
-    }],
-    resolve: {
-        alias: [
-            {find: '@wallpaper/rail', replacement: resolve(root, 'src/Rail.tsx')},
-            {find: '@host', replacement: resolve(host, 'src')},
-            {find: 'react', replacement: resolve(host, 'node_modules/react')},
-            {find: 'react-dom', replacement: resolve(host, 'node_modules/react-dom')},
-            // Bundle the stock PluginPanel. Opening the host-only manager
-            // instead would unmount the entire application and the wallpaper.
-            {find: /^\.\/plugins\/(?:PluginFrame|SettingsView)$/, replacement: resolve(root, 'src/HostPages.tsx')}
-        ]
-    },
-    build: {
-        target: 'chrome140',
-        license: {fileName: 'THIRD_PARTY.md'},
-        chunkSizeWarningLimit: 2000
-    }
-})
-for (const file of ['plugin.json', 'LICENSE', 'README.md']) {
+    })
+}
+for (const file of ['index.html', 'start.js', 'plugin.json', 'LICENSE', 'README.md']) {
     await copyFile(resolve(root, file), resolve(root, 'dist', file))
 }
 await buildScenes(resolve(root, 'dist'))

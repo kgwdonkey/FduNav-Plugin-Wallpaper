@@ -45,7 +45,7 @@ function Tile({item, studio, ask}: Props & {item: Wallpaper; ask?: () => void}) 
                 {active && <span className="wp-mark"><Glyph name="check"/></span>}
                 {item.kind === 'video' && <span className="wp-duration"><Glyph name="play"/>{timeText(item.duration!)}</span>}
             </span>
-            <span className="wp-name">{item.title}</span>
+            <span className="wp-name">{item.temporary && '仅本次 · '}{item.title}</span>
         </button>
         {ask && <button type="button" className="wp-delete" aria-label={`移除 ${item.title}`}
                         title="从壁纸库移除" disabled={!!studio.progress} onClick={ask}><Glyph name="trash"/></button>}
@@ -86,6 +86,8 @@ export function Library({studio}: Props) {
             </div>
         </div>}
         {!personal.length && <p className="wp-empty">导入后会自动应用第一项。</p>}
+        {personal.some(item => item.temporary) &&
+            <p className="wp-session" role="status">移动端壁纸库空间有限，标为「仅本次」的素材会在重载后移除。</p>}
         <div className="wp-grid">{personal.map(item =>
             <Tile key={item.id} studio={studio} item={item} ask={() => setPending([item])}/>)}</div>
         <div className="wp-line wp-heading"><h3>内置风景</h3></div>

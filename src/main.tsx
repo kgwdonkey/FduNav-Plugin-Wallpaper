@@ -1,6 +1,7 @@
-import {type CSSProperties, memo, useEffect, useState} from 'react'
+import {type CSSProperties, memo, useEffect, useMemo, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {connectPlugin, type PluginClient, type PluginViewState} from '@host/plugin-sdk'
+import {connection} from './connection'
+import type {PluginClient, PluginViewState} from '@host/plugin-sdk'
 import {PluginReadmes} from '@host/renderer/src/plugins/PluginReadme'
 import type {WidgetNavigateEvent} from '@host/shared/plugin-widgets'
 import '@host/renderer/src/styles/base.css'
@@ -29,6 +30,8 @@ function Window({client, runtime}: Props) {
     const [mode, setMode] = useState<Preview | 'closed'>('closed')
     const editing = mode !== 'closed'
     const expanded = editing && mode !== null
+    const covered = editing && mode !== 'app'
+    const host = useMemo(() => ({client, covered}), [client, covered])
     const [navigation, setNavigation] = useState<(WidgetNavigateEvent & {seq: number}) | null>(null)
     const [manager, setManager] = useState(() => managerRequest(client.state))
     const studio = useWallpapers(editing)
@@ -65,8 +68,9 @@ function Window({client, runtime}: Props) {
 
     // The host owns the draggable region. Keep the original title bar clear.
     useEffect(() => {
-        const controls = document.querySelector('.wp-shell .window-controls')!
-        function resize() {
+        const controls = document.querySelector('.wp-shell .window-controls')
+        if (!controls) return
+        const resize = () => {
             const {left, height} = controls.getBoundingClientRect()
             const preview = expanded ? document.querySelector('.wp-float') : null
             const x = preview ? Math.ceil(preview.getBoundingClientRect().right + 6) : 0
@@ -83,7 +87,7 @@ function Window({client, runtime}: Props) {
     }, [client, expanded])
 
     const style = {
-        '--wp-blur': settings.blur + 'px',
+        '--wp-blur': settings.blur ? 'blur(' + settings.blur + 'px)' : 'none',
         '--wp-veil': settings.veil / 100,
         '--wp-panel': settings.panels + '%',
         '--wp-fit': settings.fit,
@@ -95,7 +99,7 @@ function Window({client, runtime}: Props) {
         <div className="wp-shell" onClickCapture={event => {
             if (editing && (event.target as Element).closest('.app-rail .rail-button:not(.wp-launch)')) setMode('closed')
         }}>
-            <Host.Provider value={{client, covered: editing && mode !== 'app'}}>
+            <Host.Provider value={host}>
                 <WallpaperContext.Provider value={{open: () => setMode(editing ? 'closed' : null), active: editing,
                     ready: studio.loaded || !!storageError, error: error || storageError}}>
                     <PluginReadmes initialIds={[]}>
@@ -110,7 +114,7 @@ function Window({client, runtime}: Props) {
 }
 
 async function main() {
-    const client = await connectPlugin()
+    const client = await connection
     const runtime = connectHost(client)
     bindForms()
     void initializeTheme()

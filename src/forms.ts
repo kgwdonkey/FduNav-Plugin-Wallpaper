@@ -34,6 +34,7 @@ export function bindForms() {
     document.addEventListener('keydown', event => {
         const field = event.target
         if (event.key !== 'Enter' || event.shiftKey || event.isComposing ||
+            (import.meta.env.WALLPAPER_MOBILE === 'true' && window.matchMedia('(pointer: coarse)').matches) ||
             !(field instanceof HTMLTextAreaElement) || !field.form?.matches('.chat-composer')) return
         event.preventDefault()
         event.stopPropagation()

@@ -17,38 +17,64 @@ export function useWallpapers(editing: boolean) {
     const [progress, setProgress] = useState('')
     const [hidden, setHidden] = useState(document.hidden)
     const importing = useRef<AbortController | null>(null)
+    const removing = useRef(false)
+    const saved = useRef(defaults)
     const current = personal.find(item => item.id === settings.current)
         ?? scenes.find(item => item.id === settings.current) ?? scenes[0]
     const group = current.builtin ? scenes : personal
 
     useEffect(() => {
         let active = true
-        function visibility() { setHidden(document.hidden) }
+        let covered = false
+        function visibility() { setHidden(document.hidden || covered) }
+        const observer = new IntersectionObserver(([entry]) => {
+            covered = !entry.isIntersecting || !entry.intersectionRect.width || !entry.intersectionRect.height
+            visibility()
+        })
+        observer.observe(document.documentElement)
         document.addEventListener('visibilitychange', visibility)
         void Promise.all([loadLibrary(), loadSettings()]).then(([items, options]) => {
             if (!active) return
             setPersonal(items.sort((a, b) => a.created - b.created))
-            setSettings(restore(options, [...items, ...scenes]))
+            saved.current = restore(options, [...items, ...scenes])
+            setSettings(saved.current)
             setLoaded(true)
         }).catch(() => {
             if (active) setStorageError('无法读取本地壁纸库。仍可预览内置壁纸，请重启 FduNav 后重试。')
         })
         return () => {
             active = false
+            observer.disconnect()
             document.removeEventListener('visibilitychange', visibility)
             importing.current?.abort()
         }
     }, [])
 
     useEffect(() => {
-        if (!loaded) return
-        void saveSettings(settings).then(() => setStorageError(''), reason => {
-            setStorageError('设置未保存。' + message(reason))
-        })
-    }, [loaded, settings])
+        if (!loaded || settings === saved.current ||
+            (Object.keys(settings) as (keyof Settings)[]).every(key => settings[key] === saved.current[key])) return
+        function save() {
+            if (settings === saved.current) return
+            saved.current = settings
+            void saveSettings(settings).then(() => setStorageError(''), reason => {
+                setStorageError('设置未保存。' + message(reason))
+            })
+        }
+        if (!editing || hidden || !(['x', 'y', 'blur', 'veil', 'panels'] as const)
+            .some(key => settings[key] !== saved.current[key])) return save()
+        const timer = setTimeout(save, 180)
+        window.addEventListener('pointerup', save)
+        window.addEventListener('pagehide', save)
+        return () => {
+            clearTimeout(timer)
+            window.removeEventListener('pointerup', save)
+            window.removeEventListener('pagehide', save)
+        }
+    }, [loaded, settings, editing, hidden])
 
     const change = useCallback((patch: Partial<Settings>) => {
-        setSettings(previous => ({...previous, ...patch}))
+        setSettings(previous => (Object.keys(patch) as (keyof Settings)[]).some(key => patch[key] !== previous[key])
+            ? {...previous, ...patch} : previous)
     }, [])
 
     const select = useCallback((item: Wallpaper) => {
@@ -67,7 +93,7 @@ export function useWallpapers(editing: boolean) {
     }, [step, group.length, settings.interval, settings.enabled, hidden, editing, progress])
 
     async function importFiles(files: File[]) {
-        if (importing.current || !files.length || !loaded) return
+        if (importing.current || removing.current || !files.length || !loaded) return
         const controller = new AbortController()
         importing.current = controller
         setError('')
@@ -98,18 +124,22 @@ export function useWallpapers(editing: boolean) {
     }
 
     async function remove(ids: string[]) {
-        if (importing.current || !ids.length) return
+        if (importing.current || removing.current || !ids.length) return
+        removing.current = true
         try {
             await deleteMedia(ids)
-            const remaining = personal.filter(item => !ids.includes(item.id))
+            const deleted = new Set(ids)
+            const remaining = personal.filter(item => !deleted.has(item.id))
             setPersonal(remaining)
-            if (ids.includes(current.id)) {
-                const replacement = remaining[0] ?? scenes[0]
-                change({current: replacement.id, paused: false, interval: remaining.length ? settings.interval : 0})
-            }
+            setSettings(previous => deleted.has(previous.current) ? {
+                ...previous, current: (remaining[0] ?? scenes[0]).id, paused: false,
+                interval: remaining.length ? previous.interval : 0
+            } : previous)
             setError('')
         } catch (reason) {
             setError('移除失败。' + message(reason))
+        } finally {
+            removing.current = false
         }
     }
 

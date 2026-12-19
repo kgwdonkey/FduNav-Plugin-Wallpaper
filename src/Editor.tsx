@@ -74,7 +74,7 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
                 </div>}
                 {!expanded && !adjusting && <div className="wp-now">
                     <div className="wp-details">
-                        <h2>{settings.enabled ? current.title : '壁纸已关闭'}</h2>
+                        <h2>{settings.enabled ? (current.temporary ? '仅本次 · ' : '') + current.title : '壁纸已关闭'}</h2>
                         <p>{settings.enabled
                             ? [current.builtin ? '内置风景' : current.kind === 'video' ? '静音循环' : '本地图片',
                                 `${current.width} × ${current.height}`, current.bytes ? sizeText(current.bytes) : null].filter(Boolean).join('  ·  ')

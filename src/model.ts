@@ -9,6 +9,7 @@ export type Wallpaper = {
     duration?: number
     created: number
     builtin?: boolean
+    temporary?: boolean
 }
 
 function scene(id: string, title: string): Wallpaper {

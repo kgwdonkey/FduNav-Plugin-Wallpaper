@@ -24,7 +24,7 @@
     height: 100%;
     object-fit: var(--wp-fit);
     object-position: var(--wp-position);
-    filter: blur(var(--wp-blur));
+    filter: var(--wp-blur);
 }
 .wp-background::after {
     content: '';
