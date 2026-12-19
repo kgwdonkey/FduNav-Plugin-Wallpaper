@@ -13,6 +13,7 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
     const expanded = preview !== null
     const [dragging, setDragging] = useState(false)
     const {current, settings, group, progress, error, storageError, change, step, setError, importFiles} = studio
+    const canDrop = (root: HTMLElement) => studio.loaded && !progress && !studio.removing && !root.querySelector('.wp-confirm')
     const showApp = preview === 'app'
     useEffect(() => {
         function escape(event: KeyboardEvent) {
@@ -42,8 +43,9 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
                    onDragOver={event => {
                        if (!event.dataTransfer.types.includes('Files')) return
                        event.preventDefault()
-                       event.dataTransfer.dropEffect = progress ? 'none' : 'copy'
-                       setDragging(!progress)
+                       const allowed = canDrop(event.currentTarget)
+                       event.dataTransfer.dropEffect = allowed ? 'copy' : 'none'
+                       setDragging(allowed)
                    }}
                    onDragLeave={event => {
                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
@@ -51,7 +53,7 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
                    onDrop={event => {
                        event.preventDefault()
                        setDragging(false)
-                       if (!event.dataTransfer.files.length) return
+                       if (!event.dataTransfer.files.length || !canDrop(event.currentTarget)) return
                        switchTab(false)
                        void importFiles(Array.from(event.dataTransfer.files))
                    }}>

@@ -15,10 +15,12 @@ export function useWallpapers(editing: boolean) {
     const [storageError, setStorageError] = useState('')
     const [error, setError] = useState('')
     const [progress, setProgress] = useState('')
+    const [removing, setRemoving] = useState(false)
     const [hidden, setHidden] = useState(document.hidden)
     const importing = useRef<AbortController | null>(null)
-    const removing = useRef(false)
-    const saved = useRef(defaults)
+    const autoApply = useRef(false)
+    const saving = useRef(false)
+    const requested = useRef(defaults)
     const current = personal.find(item => item.id === settings.current)
         ?? scenes.find(item => item.id === settings.current) ?? scenes[0]
     const group = current.builtin ? scenes : personal
@@ -36,8 +38,8 @@ export function useWallpapers(editing: boolean) {
         void Promise.all([loadLibrary(), loadSettings()]).then(([items, options]) => {
             if (!active) return
             setPersonal(items.sort((a, b) => a.created - b.created))
-            saved.current = restore(options, [...items, ...scenes])
-            setSettings(saved.current)
+            requested.current = restore(options, [...items, ...scenes])
+            setSettings(requested.current)
             setLoaded(true)
         }).catch(() => {
             if (active) setStorageError('无法读取本地壁纸库。仍可预览内置壁纸，请重启 FduNav 后重试。')
@@ -51,17 +53,27 @@ export function useWallpapers(editing: boolean) {
     }, [])
 
     useEffect(() => {
-        if (!loaded || settings === saved.current ||
-            (Object.keys(settings) as (keyof Settings)[]).every(key => settings[key] === saved.current[key])) return
-        function save() {
-            if (settings === saved.current) return
-            saved.current = settings
-            void saveSettings(settings).then(() => setStorageError(''), reason => {
-                setStorageError('设置未保存。' + message(reason))
-            })
+        if (!loaded || settings === requested.current ||
+            (Object.keys(settings) as (keyof Settings)[]).every(key => settings[key] === requested.current[key])) return
+        async function save() {
+            if (settings === requested.current) return
+            requested.current = settings
+            if (saving.current) return
+            saving.current = true
+            let next: Settings
+            do {
+                next = requested.current
+                try {
+                    await saveSettings(next)
+                    setStorageError('')
+                } catch (reason) {
+                    if (next === requested.current) setStorageError('设置未保存。' + message(reason))
+                }
+            } while (next !== requested.current)
+            saving.current = false
         }
         if (!editing || hidden || !(['x', 'y', 'blur', 'veil', 'panels'] as const)
-            .some(key => settings[key] !== saved.current[key])) return save()
+            .some(key => settings[key] !== requested.current[key])) return void save()
         const timer = setTimeout(save, 180)
         window.addEventListener('pointerup', save)
         window.addEventListener('pagehide', save)
@@ -73,6 +85,7 @@ export function useWallpapers(editing: boolean) {
     }, [loaded, settings, editing, hidden])
 
     const change = useCallback((patch: Partial<Settings>) => {
+        if ('current' in patch || 'enabled' in patch || 'paused' in patch) autoApply.current = false
         setSettings(previous => (Object.keys(patch) as (keyof Settings)[]).some(key => patch[key] !== previous[key])
             ? {...previous, ...patch} : previous)
     }, [])
@@ -87,18 +100,18 @@ export function useWallpapers(editing: boolean) {
     }, [current, group, select, settings.shuffle])
 
     useEffect(() => {
-        if (!settings.interval || !settings.enabled || hidden || editing || group.length < 2 || progress) return
+        if (!settings.interval || !settings.enabled || hidden || editing || group.length < 2 || progress || removing) return
         const timer = window.setTimeout(() => step(1, true), settings.interval * 1000)
         return () => clearTimeout(timer)
-    }, [step, group.length, settings.interval, settings.enabled, hidden, editing, progress])
+    }, [step, group.length, settings.interval, settings.enabled, hidden, editing, progress, removing])
 
     async function importFiles(files: File[]) {
-        if (importing.current || removing.current || !files.length || !loaded) return
+        if (importing.current || removing || !files.length || !loaded) return
         const controller = new AbortController()
         importing.current = controller
         setError('')
         const errors: string[] = []
-        let first: Wallpaper | undefined
+        autoApply.current = true
         try {
             for (const [index, file] of files.entries()) {
                 if (controller.signal.aborted) break
@@ -108,10 +121,7 @@ export function useWallpapers(editing: boolean) {
                     if (controller.signal.aborted) break
                     await addMedia(item, blob)
                     setPersonal(list => [...list, item])
-                    if (!first) {
-                        first = item
-                        select(item)
-                    }
+                    if (autoApply.current && !controller.signal.aborted) select(item)
                 } catch (error) {
                     if (!controller.signal.aborted) errors.push(file.name + ' · ' + message(error))
                 }
@@ -124,8 +134,8 @@ export function useWallpapers(editing: boolean) {
     }
 
     async function remove(ids: string[]) {
-        if (importing.current || removing.current || !ids.length) return
-        removing.current = true
+        if (importing.current || removing || !ids.length) return
+        setRemoving(true)
         try {
             await deleteMedia(ids)
             const deleted = new Set(ids)
@@ -139,12 +149,12 @@ export function useWallpapers(editing: boolean) {
         } catch (reason) {
             setError('移除失败。' + message(reason))
         } finally {
-            removing.current = false
+            setRemoving(false)
         }
     }
 
     return {
-        settings, current, personal, group, change, select, step, loaded, hidden, progress, error, setError, storageError,
+        settings, current, personal, group, change, select, step, loaded, hidden, progress, removing, error, setError, storageError,
         importFiles, remove, cancel: () => importing.current?.abort()
     }
 }

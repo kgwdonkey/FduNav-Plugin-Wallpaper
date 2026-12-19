@@ -48,14 +48,14 @@ function Tile({item, studio, ask}: Props & {item: Wallpaper; ask?: () => void}) 
             <span className="wp-name">{item.temporary && '仅本次 · '}{item.title}</span>
         </button>
         {ask && <button type="button" className="wp-delete" aria-label={`移除 ${item.title}`}
-                        title="从壁纸库移除" disabled={!!studio.progress} onClick={ask}><Glyph name="trash"/></button>}
+                        title="从壁纸库移除" disabled={!!studio.progress || studio.removing} onClick={ask}><Glyph name="trash"/></button>}
     </div>
 }
 
 export function Library({studio}: Props) {
     const input = useRef<HTMLInputElement>(null)
     const [pending, setPending] = useState<Wallpaper[] | null>(null)
-    const {personal, loaded, progress, cancel, importFiles, remove} = studio
+    const {personal, loaded, progress, removing, cancel, importFiles, remove} = studio
     const bytes = personal.reduce((sum, item) => sum + item.bytes, 0)
     return <>
         <input type="file" hidden ref={input} aria-label="导入本地文件" multiple accept={accept}
@@ -64,7 +64,7 @@ export function Library({studio}: Props) {
                    event.target.value = ''
                    void importFiles(files)
                }}/>
-        <button type="button" className="wp-upload" disabled={!loaded || !!pending}
+        <button type="button" className="wp-upload" disabled={!loaded || !!pending || removing}
                 onClick={() => progress ? cancel() : input.current?.click()}>
             <span><Glyph name="import"/></span>
             <strong>{progress || '导入图片或视频'}</strong>
@@ -72,7 +72,7 @@ export function Library({studio}: Props) {
         </button>
         <div className="wp-line wp-heading">
             <h3>我的壁纸 <small>{personal.length}</small></h3>
-            {!!personal.length && <button type="button" className="wp-link" disabled={!!progress}
+            {!!personal.length && <button type="button" className="wp-link" disabled={!!progress || removing}
                                           onClick={() => setPending(personal)}>清空 · {sizeText(bytes)}</button>}
         </div>
         {pending && <div className="wp-confirm" role="alert">
