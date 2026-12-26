@@ -8,18 +8,22 @@ const {execFileSync} = require('node:child_process')
 const {_electron} = require('playwright')
 const host = resolve(process.env.FDUNAV_ROOT || resolve(__dirname, '../../FduNav-Desktop'))
 const profile = mkdtempSync(join(tmpdir(), 'fdunav-wallpaper-'))
-const artifacts = resolve(__dirname, '../artifacts')
+const artifacts = resolve(process.env.WALLPAPER_ARTIFACTS || resolve(__dirname, '../artifacts'))
 mkdirSync(artifacts, {recursive: true})
 const photo = join(profile, '晨曦.png')
 const clip = join(profile, '流光.webm')
 const mp4 = join(profile, '日落.mp4')
 const broken = join(profile, 'broken.png')
-const gradient = 'gradients=size=640x360:r=24:d=2:n=4:speed=.1:type=spiral:c0=0x254881:c1=0x9ddfd0:c2=0x789be5:c3=0x4133a3:seed=1'
+const desktop = process.argv.includes('--desktop')
+const background = process.env.WALLPAPER_BACKGROUND === '1'
+const gradients = process.argv.includes('--layout') || process.argv.includes('--views') ||
+    execFileSync('ffmpeg', ['-hide_banner', '-filters'], {encoding:'utf8'}).includes(' gradients ')
+const gradient = gradients ? 'gradients=size=640x360:r=24:d=2:n=4:speed=.1:type=spiral:c0=0x254881:c1=0x9ddfd0:c2=0x789be5:c3=0x4133a3:seed=1' : 'testsrc2=s=640x360:r=24:d=2'
 function generate(input, ...args) {
     execFileSync('ffmpeg', ['-loglevel','error','-f','lavfi','-i',input,'-threads','2',...args])
 }
 if (!process.argv.includes('--layout') && !process.argv.includes('--views')) {
-    generate('gradients=s=900x600:d=1:n=3:c0=0xffb561:c1=0xe87462:c2=0x74146a:seed=16', '-frames:v', '1', photo)
+    generate(gradients ? 'gradients=s=900x600:d=1:n=3:c0=0xffb561:c1=0xe87462:c2=0x74146a:seed=16' : 'testsrc=s=900x600:d=1', '-frames:v', '1', photo)
     generate(gradient, '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', clip)
     generate('testsrc2=s=1280x720:r=30:d=3,noise=alls=20:allf=t+u', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', mp4)
     writeFileSync(broken, Buffer.from([137,80,78,71,13,10,26,10,1,2,3]))
@@ -68,8 +72,9 @@ async function launch() {
     app = await _electron.launch({
         executablePath: require(join(host, 'node_modules/electron')), cwd: host,
         args: [...(process.platform === 'linux' ? ['--ozone-platform=headless', '--disable-gpu'] : []),
-            ...(process.env.WALLPAPER_TEST_SCALE ? ['--force-device-scale-factor='+process.env.WALLPAPER_TEST_SCALE] : []), '.'],
-        env: {...process.env, FDUNAV_USER_DATA_DIR: profile, XDG_CONFIG_HOME: join(profile, 'cfg'), XDG_CACHE_HOME: join(profile, 'cache')}
+            ...(process.env.WALLPAPER_TEST_SCALE ? ['--force-device-scale-factor='+process.env.WALLPAPER_TEST_SCALE] : []),
+            background ? join(__dirname,'background.cjs') : '.'],
+        env: {...process.env, FDUNAV_ROOT:host, FDUNAV_USER_DATA_DIR: profile, XDG_CONFIG_HOME: join(profile, 'cfg'), XDG_CACHE_HOME: join(profile, 'cache')}
     })
     page = await app.firstWindow()
     await resize(1000, 700)
@@ -80,14 +85,14 @@ async function launch() {
 async function install() {
     await app.evaluate(({dialog}, archive) => {
         dialog.showOpenDialog = async () => ({canceled: false, filePaths: [archive]})
-    }, resolve(__dirname, '../package.zip'))
+    }, resolve(__dirname, desktop ? '../package-desktop.zip' : '../package.zip'))
     await page.getByRole('tab', {name: '插件', exact: true}).click()
     await button(page, '安装插件').click()
     await page.getByRole('menuitem', {name: '从压缩包安装'}).click()
     const docs = page.getByRole('dialog').filter({hasText: '映景壁纸 · 文档'})
     await docs.waitFor()
     const id = 'local.fdunav.wallpaper'
-    const saved = await page.evaluate(id => window.plugins.readme(id), id)
+    const saved = await page.evaluate(id => (window.fdunav?.host.plugins ?? window.plugins).readme(id), id)
     assert.equal(saved.data?.markdown, readFileSync(join(__dirname, '../README.md'), 'utf8'))
     assert.match(await docs.innerText(), /使用整窗界面/)
     assert.match(await docs.innerText(), /恢复默认界面/)
@@ -149,17 +154,30 @@ async function openFixture() {
     // Electron's offscreen surface always reports 1x on Windows. Use a
     // native, hidden BrowserWindow for high-density layout measurements.
     const offscreen = layout && Number(process.env.WALLPAPER_TEST_SCALE || 1) === 1
-    await app.evaluate(({BrowserWindow}, {path,offscreen,layout}) => {
+    let channels = {}
+    if (desktop) {
+        const {stripTypeScriptTypes} = require('node:module')
+        const source = readFileSync(join(host, 'src/shared/host.ts'), 'utf8')
+        const {operations} = await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source)).toString('base64'))
+        channels = Object.fromEntries(operations)
+    }
+    await app.evaluate(({BrowserWindow}, {path,offscreen,layout,channels}) => {
         const fixture = new BrowserWindow({frame:false, width:1000, height:700, show:!layout,
             webPreferences: {offscreen, backgroundThrottling:!layout, sandbox:true, nodeIntegration:false, contextIsolation:true}})
-        void fixture.loadFile(path)
-    }, {path:join(__dirname, 'fixture.html'),offscreen,layout})
+        void fixture.loadFile(path, {query:{channels:JSON.stringify(channels),cold:layout?'':'1'}})
+    }, {path:join(__dirname, 'fixture.html'),offscreen,layout,channels})
     page = await opened
-    if (!layout) await page.bringToFront()
+    if (!layout && !background) await page.bringToFront()
     page.setDefaultTimeout(22000)
     page.on('pageerror', error => { errors.push(error.message); console.error(error) })
     frame = page.frameLocator('.plugin-host-app iframe')
+    if (!layout) {
+        await frame.locator('.chat-workspace').waitFor()
+        await click('仪表盘')
+        console.log('PASS navigation queued during handshake')
+    }
     await frame.locator('.dashboard-page').waitFor()
+    assert.equal(await frame.locator('html').getAttribute('data-theme'), 'dark')
 }
 async function checkPages() {
     await openFixture()
@@ -186,6 +204,27 @@ async function checkPages() {
     await frame.locator('.todos-page').waitFor()
     console.log('PASS simulated campus account, dark theme, chat, Enter submit, calendar and to-do views')
     await click('设置')
+    if (!desktop) {
+        await frame.locator('#settings-tab-llm').click()
+        await click('打开原生 LLM 设置')
+        await page.waitForFunction(()=>window.nativeOpen==='settings.llm')
+        assert.equal(await page.evaluate(()=>window.profileCalls),0)
+        console.log('PASS legacy host with no extension uses native LLM settings')
+    }
+    await page.evaluate(()=>window.mountExtension())
+    if (desktop) await frame.locator('#settings-tab-llm').click()
+    await frame.locator('[data-wallpaper-mount="settings.llm"]').waitFor()
+    assert.equal(await button(frame,'重新载入扩展设置').count(),0)
+    console.log('PASS current LLM tab accepts a newly available extension')
+    const before=await page.evaluate(()=>window.closeCount)
+    await click('壁纸')
+    await click('留在此页')
+    assert.equal(await page.evaluate(()=>window.closeCount),before)
+    await click('壁纸')
+    await click('继续打开壁纸库')
+    await page.waitForFunction(count=>window.closeCount===count+1,before)
+    await click('关闭面板')
+    console.log('PASS extension stays mounted on cancel and closes once on confirmation')
     await frame.getByRole('tab',{name:'插件',exact:true}).click()
     await click('插件市场')
     await click('Docs')
@@ -204,7 +243,7 @@ async function checkManager(video) {
         await button(frame,'壁纸').waitFor()
         assert.deepEqual(await original.evaluate(v => [v.isConnected, v.paused, v.playbackRate,
             getComputedStyle(v).filter, getComputedStyle(v).objectFit]), [true,paused,1.5,'blur(1px)','contain'])
-        assert.equal(await page.evaluate(async () => (await window.plugins.get()).data.application), 'local.fdunav.wallpaper')
+        assert.equal(await page.evaluate(async () => (await (window.fdunav?.host.plugins ?? window.plugins).get()).data.application), 'local.fdunav.wallpaper')
     }
     await frame.getByRole('tab',{name:'插件',exact:true}).click()
     await frame.locator('.plugin-card').filter({hasText:'映景壁纸'}).waitFor()
@@ -220,10 +259,10 @@ async function checkManager(video) {
     await click('关闭面板')
     await click('插件管理')
     await assertLayer(true)
-    await page.evaluate(() => window.plugins.openManager({tab:'market'}))
+    await page.evaluate(() => (window.fdunav?.host.plugins ?? window.plugins).openManager({tab:'market'}))
     await frame.locator('.plugins-layout.is-market').waitFor()
     await assertLayer(true)
-    await page.evaluate(() => window.plugins.openManager({tab:'local'}))
+    await page.evaluate(() => (window.fdunav?.host.plugins ?? window.plugins).openManager({tab:'local'}))
     await frame.locator('.plugins-filters').waitFor()
     await assertLayer(true)
     await frame.getByRole('tab',{name:'账号',exact:true}).click()
@@ -270,6 +309,21 @@ async function run() {
     await click('关闭提示')
     assert.equal(await button(frame, '使用 晨曦.png').getAttribute('aria-pressed'), 'true')
     await frame.locator('.wp-background img[src^="blob:"]').waitFor()
+    const selected = frame.locator('.wp-background img[src^="blob:"]').last()
+    await selected.evaluate(node=>node.dispatchEvent(new Event('error')))
+    await button(frame,'重试加载').waitFor()
+    const fallback = await frame.locator('.wp-background').evaluate(node=>({
+        visible:!node.hidden, url:node.style.backgroundImage, count:node.children.length
+    }))
+    assert.ok(fallback.visible && fallback.url.includes('lake.svg') && fallback.count===0)
+    await click('使用 晨曦.png')
+    await selected.waitFor()
+    await selected.evaluate(node=>node.dispatchEvent(new Event('error')))
+    await click('重试加载')
+    await selected.waitFor()
+    await page.waitForTimeout(450)
+    assert.equal(await frame.locator('.wp-background > *').count(),1)
+    console.log('PASS same-item and explicit media retries')
     console.log('PASS PNG, WebM, broken image rejection, partial batch')
     await click('使用 流光.webm')
     const video = frame.locator('.wp-background video')
@@ -328,10 +382,19 @@ async function run() {
     await click('放大预览')
     await frame.locator('.wp-editor[data-full=true]').waitFor()
     const exitPreview = await button(frame, '退出预览').boundingBox()
+    await page.waitForFunction(right => {
+        const drag = document.querySelector('.plugin-drag-region')?.getBoundingClientRect()
+        return drag && drag.width > 0 && drag.left >= right
+    }, exitPreview.x + exitPreview.width, {timeout: 1500})
     const previewDrag = await page.locator('.plugin-drag-region').boundingBox()
     assert.ok(previewDrag.x >= exitPreview.x + exitPreview.width && previewDrag.width > 0)
     await page.keyboard.press('Escape')
     await frame.locator('.wp-editor[data-full=false]').waitFor()
+    await click('预览界面')
+    assert.ok(await button(frame,'退出预览').evaluate(node=>node===document.activeElement))
+    await page.keyboard.press('Escape')
+    await frame.locator('.wp-editor[data-full=false]').waitFor()
+    assert.ok(await button(frame,'预览界面').evaluate(node=>node===document.activeElement))
     await frame.locator('.wp-upload').evaluate((zone, data) => {
         const transfer = new DataTransfer()
         transfer.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], '拖放.png', {type:'image/png'}))
@@ -342,8 +405,17 @@ async function run() {
     await button(frame, '使用 拖放.png').waitFor()
     console.log('PASS drag-and-drop import')
     await click('移除 晨曦.png')
+    await frame.locator('.wp-confirm:modal').waitFor()
+    assert.ok(await button(frame,'取消').evaluate(node=>node===document.activeElement))
+    await page.keyboard.press('Escape')
+    await frame.locator('.wp-confirm').waitFor({state:'detached'})
+    assert.ok(await button(frame,'移除 晨曦.png').evaluate(node=>node===document.activeElement))
+    await click('移除 晨曦.png')
     await click('确认移除')
     await button(frame, '使用 晨曦.png').waitFor({state:'detached'})
+    await frame.locator('.wp-heading button').first().click()
+    await click('取消')
+    await button(frame, '使用 拖放.png').waitFor()
     await frame.locator('.wp-heading button').first().click()
     await click('确认移除')
     await frame.locator('.wp-empty').waitFor()
@@ -351,6 +423,8 @@ async function run() {
     await frame.locator('#wp-interval').selectOption('30')
     await frame.locator('#wp-interval').press('Escape')
     await frame.locator('.wp-editor').waitFor({state:'detached'})
+    assert.ok(await button(frame,'壁纸').evaluate(node=>node===document.activeElement))
+    console.log('PASS preview focus, cancel/confirm single and bulk deletion, Esc scope and focus return')
     await frame.locator('.wp-background img[data-id="dusk"]').waitFor({timeout: 41000})
     console.log('PASS real-time 30 second rotation')
     await click('壁纸')
@@ -361,7 +435,7 @@ async function run() {
     await frame.locator('.wp-background img[data-id="dusk"]').waitFor()
     await click('恢复默认界面')
     await page.locator('.plugin-host-app').waitFor({state: 'detached'})
-    assert.equal(await page.evaluate(async () => (await window.plugins.get()).data.application), null)
+    assert.equal(await page.evaluate(async () => (await (window.fdunav?.host.plugins ?? window.plugins).get()).data.application), null)
     console.log('PASS off/on, preview, delete, clear, plugin manager, restore default UI')
     await checkPages()
     assert.deepEqual(errors, [])

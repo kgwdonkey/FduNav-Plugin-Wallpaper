@@ -50,6 +50,20 @@
 
 .wp-canvas { user-select: none; }
 
+.wp-leave {
+    position: fixed;
+    inset: var(--size-titlebar) 0 auto;
+    margin: var(--space-2) auto;
+    width: min(94vw, 32rem);
+    max-height: 45dvh;
+    background: var(--panel-bg);
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+    padding: var(--space-4);
+    color: var(--color-text-primary);
+}
+.wp-leave p { margin: 0 0 var(--space-3); }
+
 /* The editor replaces only the workspace. The host owns its title bar and
    the navigation rail remains interactive in gallery and preview modes. */
 .wp-root:has(.wp-editor[data-preview=false]) .workspace-shell { visibility: hidden; }
@@ -339,16 +353,44 @@
     max-height: 130px;
     overflow-y: auto;
 }
-.wp-confirm { position: sticky; top: 0; z-index: 1; margin-bottom: 10px; border-radius: 12px; }
-.wp-confirm .wp-line { margin-top: 7px; }
-.wp-confirm button { padding: 3px 9px; border: 1px solid; }
+.wp-confirm {
+    width: min(90vw, 24rem);
+    max-height: 80dvh;
+    margin: auto;
+    color: var(--color-text-primary);
+    background: var(--panel-bg);
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+    padding: var(--space-4);
+}
+.wp-confirm .wp-line { margin-top: var(--space-3); }
+.wp-confirm button { min-height: var(--size-touch-target); padding: var(--space-1) var(--space-3); border: var(--panel-border); }
+.wp-confirm button:last-child { color: var(--color-danger); background: var(--color-danger-subtle); }
+.wp-confirm p { margin: 0; }
+.wp-import-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--panel-bg);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+.wp-import-status button { margin-left: auto; color: var(--wp-accent); min-height: var(--size-control-md); }
+.wp-editor[data-full=true] .wp-import-status {
+    position: absolute;
+    bottom: var(--space-2);
+    left: var(--space-2);
+    pointer-events: auto;
+    border: var(--panel-border);
+    border-radius: var(--panel-radius);
+}
 .wp-problem { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wp-mobile { display: none; }
 .wp-panel > :not(.wp-scroll) { flex: none; }
 .wp-problem { max-height: min(100px, 16dvh); }
 .wp-scroll { overscroll-behavior: contain; scrollbar-gutter: stable; }
 .wp-name { line-height: 1.45; }
-.wp-confirm { top: -2px; }
 .wp-panel header h2 { font-size: 18px; }
 .wp-rotation label { font-weight: 500; }
 .wp-float { align-items: center; }

@@ -1,13 +1,16 @@
-import {type CSSProperties, memo, useEffect, useMemo, useState} from 'react'
+import {type CSSProperties, memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {connection} from './connection'
-import type {PluginClient, PluginViewState} from '@host/plugin-sdk'
+import {connection} from '@wallpaper/session'
+import {pluginApiVersion} from '@host/shared/plugins'
+import type {Client as PluginClient} from './host'
+import type {PluginViewState} from '@host/plugin-sdk'
 import {PluginReadmes} from '@host/renderer/src/plugins/PluginReadme'
 import type {WidgetNavigateEvent} from '@host/shared/plugin-widgets'
 import '@host/renderer/src/styles/base.css'
 import StockApp from '@host/renderer/src/App'
 import {initializeTheme} from '@host/renderer/src/theme'
-import {connectHost, subscription} from './host'
+import {listenNavigation} from './session'
+import {connectHost} from './host'
 import {Host} from './HostPages'
 import {bindForms} from './forms'
 import {useWallpapers} from './useWallpapers'
@@ -19,15 +22,31 @@ import './shell.css'
 
 const App = memo(StockApp)
 
-type Props = {client: PluginClient; runtime: ReturnType<typeof connectHost>}
+type Props = {client: PluginClient; runtime: ReturnType<typeof connectHost>; listen: ReturnType<typeof listenNavigation>}
 
 function managerRequest(state: PluginViewState) {
     if (!state.openPlugins) return null
     return {tab: state.pluginTab ?? 'local', seq: state.managerSequence ?? 0}
 }
 
-function Window({client, runtime}: Props) {
+function Window({client, runtime, listen}: Props) {
     const [mode, setMode] = useState<Preview | 'closed'>('closed')
+    const [confirming, setConfirming] = useState(false)
+    const dialog = useRef<HTMLDialogElement>(null)
+    function switchMode(next: Preview | 'closed') {
+        if (next === null && document.querySelector('[data-wallpaper-mount]')) setConfirming(true)
+        else setMode(next)
+    }
+    useLayoutEffect(() => {
+        const node = dialog.current
+        if (!node || !confirming) return
+        node.showModal()
+        window.dispatchEvent(new Event('resize'))
+        return () => {
+            node.close()
+            window.dispatchEvent(new Event('resize'))
+        }
+    }, [confirming])
     const editing = mode !== 'closed'
     const expanded = editing && mode !== null
     const covered = editing && mode !== 'app'
@@ -51,20 +70,23 @@ function Window({client, runtime}: Props) {
     }, [client])
 
     useEffect(() => {
-        if (manager) setMode('closed')
+        if (manager) {
+            setConfirming(false)
+            setMode('closed')
+        }
     }, [manager])
 
     useEffect(() => {
-        client.ready()
-        return subscription(client.pages.onNavigate(route => {
+        return listen(route => {
+            setConfirming(false)
             setMode('closed')
             const match = /^plugin\.([^/]+)\/(.+)$/.exec(route)
             setNavigation(prev => ({
                 seq: (prev?.seq ?? 0) + 1, pluginId: match?.[1] ?? client.pluginId,
-                route: match ? `plugin.${match[2]}` : route
+                route: match && Number(pluginApiVersion) === 1 ? `plugin.${match[2]}` : route
             }))
-        }))
-    }, [client])
+        })
+    }, [client, listen])
 
     // The host owns the draggable region. Keep the original title bar clear.
     useEffect(() => {
@@ -100,8 +122,8 @@ function Window({client, runtime}: Props) {
             if (editing && (event.target as Element).closest('.app-rail .rail-button:not(.wp-launch)')) setMode('closed')
         }}>
             <Host.Provider value={host}>
-                <WallpaperContext.Provider value={{open: () => setMode(editing ? 'closed' : null), active: editing,
-                    ready: studio.loaded || !!storageError, error: error || storageError}}>
+                <WallpaperContext.Provider value={{open: () => switchMode(editing ? 'closed' : null), active: editing,
+                    ready: studio.loaded || !!storageError, error: error || storageError || studio.mediaError}}>
                     <PluginReadmes initialIds={[]}>
                         <App runtime={runtime} navigateRequest={navigation} openPlugins={!!manager}
                              pluginTab={manager?.tab} managerRequest={manager}/>
@@ -109,16 +131,28 @@ function Window({client, runtime}: Props) {
                 </WallpaperContext.Provider>
             </Host.Provider>
         </div>
-        {editing && <Editor studio={studio} preview={mode} setPreview={setMode} close={() => setMode('closed')}/>}
+        {editing && <Editor studio={studio} preview={mode} setPreview={switchMode} close={() => setMode('closed')}/>}
+        {confirming && <dialog className="wp-leave" ref={dialog} aria-labelledby="wp-leave-title"
+                               onCancel={() => setConfirming(false)}>
+            <p id="wp-leave-title">切换到壁纸库会关闭当前扩展页面，未保存的内容可能丢失。</p>
+            <div className="wp-line">
+                <button type="button" className="secondary-button" onClick={() => setConfirming(false)}>留在此页</button>
+                <button type="button" className="primary-button" onClick={() => {
+                    setConfirming(false)
+                    setMode(null)
+                }}>继续打开壁纸库</button>
+            </div>
+        </dialog>}
     </div>
 }
 
 async function main() {
     const client = await connection
+    const listen = listenNavigation(client)
     const runtime = connectHost(client)
     bindForms()
     void initializeTheme()
-    createRoot(document.getElementById('root')!).render(<Window client={client} runtime={runtime}/>)
+    createRoot(document.getElementById('root')!).render(<Window client={client} runtime={runtime} listen={listen}/>)
 }
 
 void main().catch(error => console.error('壁纸界面启动失败', error))

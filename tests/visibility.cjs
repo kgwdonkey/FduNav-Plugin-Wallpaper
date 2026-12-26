@@ -29,10 +29,12 @@ async function check(window) {
     // Windows can report a fully occluded, unminimized window as hidden.
     // Bring only this temporary test window forward, keeping visibility
     // tracking enabled so minimize, restore and hide exercise real events.
-    if (process.platform === 'win32') {
+    const background=process.env.WALLPAPER_BACKGROUND==='1'
+    if (!background && process.platform === 'win32') {
         window.setAlwaysOnTop(true)
     }
     function show() {
+        if (background) return window.showInactive()
         window.show()
         if (process.platform === 'win32') {
             window.moveTop()
@@ -77,4 +79,5 @@ app.once('browser-window-created', (_, window) => {
     })
 })
 const host = process.env.FDUNAV_ROOT || resolve(__dirname, '../../FduNav-Desktop')
-require(resolve(host, 'out/main/index.js'))
+if (process.env.WALLPAPER_BACKGROUND==='1') require('./background.cjs')
+else require(resolve(host, 'out/main/index.js'))

@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FduNav plugin UI fixture</title>
 <style>
 body {margin:0}
@@ -16,7 +17,10 @@ iframe {display:block; border:0; height:100vh; width:100vw}
 const frame = document.createElement('iframe')
 frame.sandbox = 'allow-scripts allow-same-origin'
 const pluginId = 'local.fdunav.wallpaper'
-const origin = 'fdunav-plugin://' + pluginId
+const mobile = new URLSearchParams(location.search).has('mobile')
+const origin = mobile ? 'http://127.0.0.1:49152' : 'fdunav-plugin://' + pluginId
+window.wallpaperStorage = mobile ? {library:[null]} : {}
+window.failRead = mobile
 const pages = ['选课助手', '推荐', '课程评价'].map((title, i) => ({
     pluginId: 'demo.apps', pluginName:'演示', title, route: 'plugin.demo.apps/extra' + i, icon:'puzzle'
 }))
@@ -84,21 +88,75 @@ const answers = {
     'chat.get': chat,
     'chat.send': chat
 }
+const channels = JSON.parse(new URLSearchParams(location.search).get('channels') || '{}')
 window.sent = []
 frame.onload = () => {
     const {port1, port2} = new MessageChannel()
+    const modern = !!Object.keys(channels).length
+    let subscription, extension=false
+    window.closeCount=0
+    window.profileCalls=0
+    window.mountExtension=()=>{
+        extension=true
+        port1.postMessage({type:'signal',name:modern?'host:view.changed':'state',value:{pages,settings:[
+            {route:'settings.llm',pluginId:'demo.editor',pluginName:'Demo'}
+        ]}})
+    }
     port1.onmessage = ({data}) => {
+        if (data.type==='signal' && data.name==='ready' && new URLSearchParams(location.search).get('cold')) {
+            port1.postMessage(modern?{type:'signal',name:'host:router.open',value:'page.chat'}:
+                {type:'signal',name:'subscription',value:{id:subscription,args:['page.chat']}})
+        }
         if (data.type !== 'request') return
         const [key, args] = data.args
+        if (data.method==='storage') {
+            if (window.pauseLibraryWrite && key==='set' && args.key==='library') {
+                window.pauseLibraryWrite=false
+                window.resumeWrite=()=>{
+                    delete window.resumeWrite
+                    window.wallpaperStorage.library=args.value
+                    port1.postMessage({type:'result',id:data.id,ok:true,value:null})
+                }
+                return
+            }
+            const readFailure=key==='get' && args==='settings' && window.failRead
+            const unavailable=key==='set' && args.key===window.failWrite
+            if (readFailure) window.failRead=false
+            if (readFailure || unavailable) {
+                port1.postMessage({type:'result',id:data.id,ok:false,value:readFailure?'读取失败':'插件存储空间不足。'})
+                return
+            }
+            if (key==='set') window.wallpaperStorage[args.key]=args.value
+            port1.postMessage({type:'result',id:data.id,ok:true,value:key==='get'?window.wallpaperStorage[args]??null:null})
+            return
+        }
+        if (data.method==='subscribe' && key==='page.navigate') subscription=args
+        if (data.method==='settings' && key==='open') window.nativeOpen=args
+        if (data.method==='settings' && key==='mount' && !extension) {
+            port1.postMessage({type:'result',id:data.id,ok:false,value:'该设置没有可用的插件视图。'})
+            return
+        }
+        if (data.method==='settings' && key==='close' || data.method==='ui' && key==='unmount') window.closeCount++
+        if (data.method==='call' && key==='llm.listProfiles') window.profileCalls++
         let value
         if (data.method === 'call') {
             if (key === 'chat.send') window.sent.push(args[0])
             value = Object.hasOwn(answers,key) ? {ok:true,data:answers[key]} : {ok:false,error:'未配置演示数据'}
         }
+        if (data.method === 'host') {
+            const method = channels[key] === 'app.get' ? 'appInfo.get' : channels[key]
+            if (method === 'chat.send') window.sent.push(args.text)
+            value = Object.hasOwn(answers, method) ? {ok:true,data:answers[method]} : {ok:false,error:'未配置演示数据'}
+        }
+        if (data.method === 'ui') value = {ok:true,data:false}
         if (data.method === 'window') value = false
         port1.postMessage({type:'result',id:data.id,ok:true,value})
     }
-    frame.contentWindow.postMessage({type:'fdunav:connect',apiVersion:1,pluginId,surface:'app',state:{pages}},origin,[port2])
+    const context = Object.keys(channels).length ? {
+        apiVersion:2, manifest:{apiVersion:2,id:pluginId,name:'映景壁纸',version:'1.0.4'},
+        tokens:'',theme:'dark',icons:{},location:{path:'/',search:'',canGoBack:false,canGoForward:false}
+    } : {apiVersion:1,pluginId,capabilities:{settings:true}}
+    frame.contentWindow.postMessage({type:'fdunav:connect',...context,surface:'app',state:{pages}},origin,[port2])
 }
 frame.src = origin + '/index.html'
 document.querySelector('.plugin-host-app').append(frame)

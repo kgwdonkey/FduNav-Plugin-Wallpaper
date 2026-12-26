@@ -57,7 +57,7 @@ function measure(root) {
 }
 
 module.exports = async function layout({app,page,frame,resize}) {
-    const dir = join(__dirname,'../artifacts/layout-'+scale)
+    const dir = join(process.env.WALLPAPER_ARTIFACTS || join(__dirname,'../artifacts'),'layout-'+scale)
     mkdirSync(dir,{recursive:true})
     const rows = []
     const root = frame.locator('.wp-root')

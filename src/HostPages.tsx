@@ -1,7 +1,7 @@
 import {createContext, useContext, type ComponentProps} from 'react'
 import {SettingsView as StockSettings} from '@host/renderer/src/plugins/SettingsView'
 import {SettingSlot, useFrameRegion} from './SettingSlot'
-import type {PluginClient} from '@host/plugin-sdk'
+import type {Client as PluginClient} from './host'
 import type {PluginFrameSpec} from '@host/renderer/src/plugins/runtime'
 
 export const Host = createContext<{client: PluginClient; covered: boolean} | null>(null)

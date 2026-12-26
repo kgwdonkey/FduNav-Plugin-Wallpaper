@@ -7,7 +7,10 @@ import {spawnSync} from 'node:child_process'
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const host = resolve(process.env.FDUNAV_ROOT || join(root, '../FduNav-Desktop'))
 export const mobileHost = resolve(process.env.FDUNAV_MOBILE_ROOT || join(root, '../FduNav-Mobile'))
-if (!existsSync(join(mobileHost, 'src/renderer/src/touch.ts'))) {
+export const desktopOnly = process.argv.includes('--desktop')
+export const modern = existsSync(join(host, 'src/plugin-sdk/legacy-api.ts'))
+if (desktopOnly && !modern) throw Error('请把 FDUNAV_ROOT 指向支持 API 2 的桌面主程序。')
+if (!desktopOnly && !existsSync(join(mobileHost, 'src/renderer/src/touch.ts'))) {
     throw Error('请将 FDUNAV_MOBILE_ROOT 指向已安装依赖的 FduNav-Mobile 源码目录。')
 }
 if (!existsSync(join(host, 'src/renderer/src/useAppSetup.ts'))) {
@@ -21,7 +24,9 @@ function typecheck(host) {
     const source = readFileSync(join(root, 'tsconfig.json'), 'utf8')
     const config = JSON.parse(source, (_, value) => typeof value === 'string' &&
         value.startsWith('../FduNav-Desktop/') ? resolve(host, value.slice('../FduNav-Desktop/'.length)) : value)
-    if (host !== mobileHost) config.exclude = ['src/mobile.ts']
+    config.exclude = host === mobileHost ? ['src/desktop.ts'] : ['src/mobile.ts']
+    if (!desktopOnly) config.exclude.push('src/desktop.ts', 'src/desktopMount.ts')
+    if (desktopOnly) config.compilerOptions.paths['@wallpaper/session'] = ['./src/desktop.ts']
     const file = join(root, '.tsconfig-' + process.pid + '.json')
     writeFileSync(file, JSON.stringify(config), {flag: 'wx'})
     try {
@@ -36,5 +41,5 @@ function typecheck(host) {
 
 if (import.meta.main) {
     typecheck(host)
-    if (!process.exitCode) typecheck(mobileHost)
+    if (!desktopOnly && !process.exitCode) typecheck(mobileHost)
 }

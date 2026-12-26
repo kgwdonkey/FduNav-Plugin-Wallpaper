@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react'
+import {useLayoutEffect, useRef, useState} from 'react'
 import {accept} from './media'
 import {appearance, fits, periods, scenes, sizeText, speeds, timeText, type Settings, type Wallpaper} from './model'
 import type {Studio} from './useWallpapers'
@@ -35,7 +35,7 @@ export function Play({studio}: Props) {
     </button>
 }
 
-function Tile({item, studio, ask}: Props & {item: Wallpaper; ask?: () => void}) {
+function Tile({item, studio, ask}: Props & {item: Wallpaper; ask?: (trigger: HTMLButtonElement) => void}) {
     const active = item.id === studio.settings.current && studio.settings.enabled
     return <div className="wp-tile">
         <button type="button" className="wp-choice" aria-pressed={active} onClick={() => studio.select(item)}
@@ -48,15 +48,40 @@ function Tile({item, studio, ask}: Props & {item: Wallpaper; ask?: () => void}) 
             <span className="wp-name">{item.temporary && '仅本次 · '}{item.title}</span>
         </button>
         {ask && <button type="button" className="wp-delete" aria-label={`移除 ${item.title}`}
-                        title="从壁纸库移除" disabled={!!studio.progress || studio.removing} onClick={ask}><Glyph name="trash"/></button>}
+                        title="从壁纸库移除" disabled={!studio.loaded || !!studio.progress || studio.removing}
+                        onClick={event => ask(event.currentTarget)}><Glyph name="trash"/></button>}
     </div>
 }
 
 export function Library({studio}: Props) {
     const input = useRef<HTMLInputElement>(null)
-    const [pending, setPending] = useState<Wallpaper[] | null>(null)
+    const upload = useRef<HTMLButtonElement>(null)
+    const dialog = useRef<HTMLDialogElement>(null)
+    const trigger = useRef<HTMLButtonElement | null>(null)
+    const [pending, setPending] = useState<{ids: string[]; label: string} | null>(null)
     const {personal, loaded, progress, removing, cancel, importFiles, remove} = studio
     const bytes = personal.reduce((sum, item) => sum + item.bytes, 0)
+
+    function ask(button: HTMLButtonElement, item?: Wallpaper) {
+        if (pending || removing || progress) return
+        trigger.current = button
+        setPending(item ? {ids: [item.id], label: `「${item.title}」`} :
+            {ids: personal.map(value => value.id), label: `全部 ${personal.length} 项`})
+    }
+
+    useLayoutEffect(() => {
+        const node = dialog.current
+        if (pending && node) {
+            node.showModal()
+            return () => node.close()
+        }
+        if (!removing && trigger.current) {
+            const button = trigger.current.isConnected ? trigger.current : upload.current
+            button?.focus({preventScroll: true})
+            trigger.current = null
+        }
+    }, [pending, removing])
+
     return <>
         <input type="file" hidden ref={input} aria-label="导入本地文件" multiple accept={accept}
                onChange={event => {
@@ -64,32 +89,38 @@ export function Library({studio}: Props) {
                    event.target.value = ''
                    void importFiles(files)
                }}/>
-        <button type="button" className="wp-upload" disabled={!loaded || !!pending || removing}
+        <button type="button" className="wp-upload" ref={upload} disabled={!loaded || !!pending || removing}
                 onClick={() => progress ? cancel() : input.current?.click()}>
             <span><Glyph name="import"/></span>
             <strong>{progress || '导入图片或视频'}</strong>
-            <small>{progress ? '点击停止后续导入' : '可多选，也可将文件拖到这里'}</small>
+            <small>{progress ? '点击停止后续导入' : import.meta.env.WALLPAPER_MOBILE === 'true'
+                ? '每次最多选择 32 项' : '可多选，也可将文件拖到这里'}</small>
         </button>
+        {studio.importResult && <p className="wp-session" role="status">{studio.importResult}</p>}
         <div className="wp-line wp-heading">
             <h3>我的壁纸 <small>{personal.length}</small></h3>
-            {!!personal.length && <button type="button" className="wp-link" disabled={!!progress || removing}
-                                          onClick={() => setPending(personal)}>清空 · {sizeText(bytes)}</button>}
+            {!!personal.length && <button type="button" className="wp-link" disabled={!loaded || !!progress || removing}
+                                          onClick={event => ask(event.currentTarget)}>清空 · {sizeText(bytes)}</button>}
         </div>
-        {pending && <div className="wp-confirm" role="alert">
-            <p>从壁纸库移除{pending === personal ? `全部 ${pending.length} 项` : `「${pending[0].title}」`}？原文件会保留。</p>
+        {pending && <dialog className="wp-confirm" ref={dialog} aria-labelledby="wp-remove-question"
+                           onCancel={event => { event.preventDefault(); setPending(null) }}>
+            <p id="wp-remove-question">从壁纸库移除{pending.label}？原文件会保留。</p>
             <div className="wp-line">
                 <button type="button" onClick={() => setPending(null)}>取消</button>
                 <button type="button" onClick={() => {
-                    void remove(pending.map(item => item.id))
+                    void remove(pending.ids)
                     setPending(null)
                 }}>确认移除</button>
             </div>
-        </div>}
+        </dialog>}
+        {studio.skipped > 0 && <p className="wp-session" role="status">
+            已跳过 {studio.skipped} 条异常记录，清空时也会保留这些记录。
+        </p>}
         {!personal.length && <p className="wp-empty">导入后会自动应用第一项。</p>}
         {personal.some(item => item.temporary) &&
             <p className="wp-session" role="status">移动端壁纸库空间有限，标为「仅本次」的素材会在重载后移除。</p>}
         <div className="wp-grid">{personal.map(item =>
-            <Tile key={item.id} studio={studio} item={item} ask={() => setPending([item])}/>)}</div>
+            <Tile key={item.id} studio={studio} item={item} ask={button => ask(button, item)}/>)}</div>
         <div className="wp-line wp-heading"><h3>内置风景</h3></div>
         <div className="wp-grid wp-scenes">{scenes.map(item =>
             <Tile key={item.id} studio={studio} item={item}/>)}</div>
@@ -110,7 +141,8 @@ export function Rotation({studio}: Props) {
                 <Glyph name="shuffle"/>
             </button>
         </div>
-        {!!settings.interval && <small>{group.length < 2 ? '再导入一个文件即可轮换。' :
+        {!!settings.interval && <small>{!settings.enabled ? '壁纸已关闭，重新开启后恢复轮换。' :
+            group.length < 2 ? '再导入一个文件即可轮换。' :
             `关闭面板后，${settings.shuffle ? '随机' : '依次'}播放${current.builtin ? '内置风景' : '我的壁纸'}中的 ${group.length} 项。`}</small>}
     </div>
 }

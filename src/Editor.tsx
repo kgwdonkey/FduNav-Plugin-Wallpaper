@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Adjust, Glyph, Library, Play, Rotation} from './Controls'
 import {sizeText} from './model'
 import type {Studio} from './useWallpapers'
@@ -9,12 +9,48 @@ type EditorProps = {studio: Studio; close: () => void; preview: Preview; setPrev
 
 export function Editor({studio, close, preview, setPreview}: EditorProps) {
     const scroll = useRef<HTMLDivElement>(null)
+    const offsets = useRef([0, 0])
+    const previous = useRef<Preview>(null)
+    const appPreview = useRef<HTMLButtonElement>(null)
+    const fullscreen = useRef<HTMLButtonElement>(null)
     const [adjusting, setAdjusting] = useState(false)
     const expanded = preview !== null
     const [dragging, setDragging] = useState(false)
-    const {current, settings, group, progress, error, storageError, change, step, setError, importFiles} = studio
+    const {current, settings, group, progress, error, storageError, mediaError, change, step, setError, importFiles, cancel} = studio
     const canDrop = (root: HTMLElement) => studio.loaded && !progress && !studio.removing && !root.querySelector('.wp-confirm')
     const showApp = preview === 'app'
+    const stopImport = progress && <div className="wp-import-status" role="status">
+        <span>{progress}</span>
+        <button type="button" onClick={cancel}>停止导入</button>
+    </div>
+
+    useLayoutEffect(() => cancel, [cancel])
+    useLayoutEffect(() => {
+        if (preview) fullscreen.current?.focus({preventScroll: true})
+        else {
+            if (scroll.current) scroll.current.scrollTop = offsets.current[Number(adjusting)]
+            if (previous.current) {
+                const from = previous.current === 'app' ? appPreview : fullscreen
+                from.current?.focus({preventScroll: true})
+            }
+        }
+        previous.current = preview
+    }, [preview, adjusting])
+
+    function rememberScroll() {
+        if (scroll.current) offsets.current[Number(adjusting)] = scroll.current.scrollTop
+    }
+
+    function openPreview(mode: Preview) {
+        rememberScroll()
+        setPreview(mode)
+    }
+
+    function closeEditor() {
+        close()
+        document.querySelector<HTMLButtonElement>('.wp-launch')?.focus({preventScroll: true})
+    }
+
     useEffect(() => {
         function escape(event: KeyboardEvent) {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
@@ -23,19 +59,17 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
             event.stopPropagation()
             if (event.repeat) return
             if (expanded) setPreview(null)
-            else {
-                close()
-                document.querySelector<HTMLButtonElement>('.wp-launch')?.focus()
-            }
+            else if (progress) cancel()
+            else closeEditor()
         }
         window.addEventListener('keydown', escape, true)
         return () => window.removeEventListener('keydown', escape, true)
-    }, [close, expanded, setPreview])
+    }, [close, expanded, setPreview, progress, cancel])
 
     function switchTab(adjust: boolean) {
+        rememberScroll()
         setAdjusting(adjust)
         setPreview(null)
-        scroll.current?.scrollTo(0, 0)
     }
 
     return <section id="wallpaper-editor" className="wp-editor" aria-label="映景壁纸" data-preview={showApp}
@@ -61,15 +95,16 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
             <div className="wp-view">
                 <div className="wp-float">
                     {!expanded && !adjusting && <span className="wp-mobile"><Play studio={studio}/></span>}
-                    {!expanded && <button type="button" disabled={!settings.enabled}
-                                           onClick={() => setPreview('app')}>
+                    {!expanded && <button type="button" ref={appPreview} disabled={!settings.enabled}
+                                           onClick={() => openPreview('app')}>
                         <Glyph name="monitor"/>预览界面
                     </button>}
-                    <button type="button" title={expanded ? 'Esc' : '隐藏面板'} disabled={!settings.enabled}
-                            onClick={() => setPreview(expanded ? null : 'wallpaper')}>
+                    <button type="button" ref={fullscreen} title={expanded ? 'Esc' : '隐藏面板'} disabled={!settings.enabled && !expanded}
+                            onClick={() => openPreview(expanded ? null : 'wallpaper')}>
                         <Glyph name={expanded ? 'close' : 'expand'}/>{expanded ? '退出预览' : '放大预览'}
                     </button>
                 </div>
+                {expanded && stopImport}
                 {!expanded && adjusting && settings.enabled && <div className="wp-sample">
                     <Glyph name="photo"/><div><strong>{current.title}</strong>
                     <p>面板不透明度 {settings.panels}%</p></div>
@@ -97,7 +132,7 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
                             title={settings.enabled ? '关闭壁纸' : '开启壁纸'} className="wp-switch"
                             onClick={() => change({enabled: !settings.enabled})}><span/></button>
                     <button type="button" aria-label="关闭面板" title="关闭面板 (Esc)" className="wp-square"
-                            onClick={close}><Glyph name="close"/></button>
+                            onClick={closeEditor}><Glyph name="close"/></button>
                 </header>
                 <nav className="wp-nav" aria-label="壁纸选项">
                     <button type="button" aria-pressed={!adjusting} onClick={() => switchTab(false)}>
@@ -107,9 +142,13 @@ export function Editor({studio, close, preview, setPreview}: EditorProps) {
                         <Glyph name="sliders"/>显示设置
                     </button>
                 </nav>
-                {(storageError || error) && <div className="wp-problem" role="alert">
-                    <span>{storageError || error}</span>
-                    {!storageError && <button type="button" aria-label="关闭提示" onClick={() => setError('')}><Glyph name="close"/></button>}
+                {adjusting && stopImport}
+                {(storageError || error || mediaError) && <div className="wp-problem" role="alert">
+                    <span>{storageError || error || mediaError}</span>
+                    {storageError ? <button type="button" disabled={!!progress || studio.removing}
+                                             onClick={studio.retryStorage}>重试存储</button>
+                        : error ? <button type="button" aria-label="关闭提示" onClick={() => setError('')}><Glyph name="close"/></button>
+                        : <button type="button" onClick={studio.retryMedia}>重试加载</button>}
                 </div>}
                 <div className="wp-scroll" ref={scroll} key={String(adjusting)}>
                     {adjusting ? <Adjust studio={studio}/> : <Library studio={studio}/>}
